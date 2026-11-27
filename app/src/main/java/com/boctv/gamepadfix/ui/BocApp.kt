@@ -1,0 +1,70 @@
+package com.boctv.gamepadfix.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import com.boctv.gamepadfix.ui.components.LocalAnimScope
+import com.boctv.gamepadfix.ui.components.LocalSharedScope
+import com.boctv.gamepadfix.ui.home.HomeScreen
+import com.boctv.gamepadfix.ui.home.HomeUiState
+import com.boctv.gamepadfix.ui.nav.Dest
+import com.boctv.gamepadfix.ui.nav.NavState
+import com.boctv.gamepadfix.ui.settings.SettingsScreen
+import com.boctv.gamepadfix.ui.settings.SettingsUiState
+import com.boctv.gamepadfix.ui.theme.BocColors
+import com.boctv.gamepadfix.ui.theme.BocDurations
+import com.boctv.gamepadfix.ui.theme.LocalMotion
+
+/** Ações que a UI pede ao "mundo de fora" (Activity). A UI não conhece a lógica. */
+class AppActions(
+    val legacy: (Dest) -> List<LegacyAction>,
+    val setReducedMotion: (Boolean) -> Unit,
+    val openAdvanced: () -> Unit,
+)
+
+/** Raiz da interface: navegação com fade + leve deslizamento e ícone compartilhado entre telas. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun BocApp(
+    nav: NavState,
+    home: HomeUiState,
+    settings: SettingsUiState,
+    actions: AppActions,
+) {
+    val motion = LocalMotion.current
+    BackHandler(enabled = nav.canGoBack) { nav.back() }
+    SharedTransitionLayout(Modifier.fillMaxSize().background(BocColors.Background)) {
+        AnimatedContent(
+            targetState = nav.current,
+            transitionSpec = {
+                val dir = if (nav.forward) 1 else -1
+                (fadeIn(motion.tween(BocDurations.SCREEN)) +
+                    slideInHorizontally(motion.tween(BocDurations.SCREEN)) { dir * it / 16 }) togetherWith
+                    (fadeOut(motion.tween(BocDurations.FAST)) +
+                        slideOutHorizontally(motion.tween(BocDurations.FAST)) { -dir * it / 24 })
+            },
+            label = "screens",
+        ) { dest ->
+            CompositionLocalProvider(LocalSharedScope provides this@SharedTransitionLayout, LocalAnimScope provides this) {
+                val focus = nav.focusOf(dest)
+                val setFocus: (Int) -> Unit = { nav.setFocus(dest, it) }
+                when (dest) {
+                    Dest.Home -> HomeScreen(home, focus, setFocus, onOpen = nav::go)
+                    Dest.Settings -> SettingsScreen(settings, focus, setFocus, actions.setReducedMotion, actions.openAdvanced)
+                    else -> PlaceholderScreen(dest, actions.legacy(dest), focus, setFocus)
+                }
+            }
+        }
+    }
+}

@@ -100,14 +100,35 @@ O cursor virtual do TV Bro consome **todo** movimento do controle (`DPADNavigati
 
 O **favorito curto** da mesma página carrega o script direto do app Boc-tv. Ele é mais fácil de colar, mas só funciona com o Boc-tv aberto, e o site pode bloquear.
 
+## Interface nova (Compose for TV) — em andamento
+
+Feita para usar só com o controle remoto ou o controle de videogame, a 3 metros da TV:
+- **Tema único** em `ui/theme/BocTheme.kt`: cores (acento verde `#4CD964`), tipografia (mínimo 18sp), espaçamentos, margem contra overscan e durações das animações.
+- **Foco sempre visível:** o item focado cresce (1,08), sobe um pouco e ganha borda e brilho verdes.
+- **Transições:** fade com leve deslizamento entre telas, e o ícone do cartão "voa" até o cabeçalho da tela.
+- **Animações:** respeitam a escala de animação do sistema. Há um modo **Animações reduzidas** (Configurar), ligado sozinho em aparelhos de pouca RAM.
+- **Navegação:** a tela lembra o item focado ao voltar. VOLTAR sai da tela. Clique de mouse também funciona.
+- **Separação:** a UI só lê estado (`HomeUiState`, `SettingsUiState`) e pede ações. A lógica de correção não mudou.
+
+| Tela | Situação |
+|---|---|
+| Início (faixa de status + 4 cartões) | pronta |
+| Configurar (animações reduzidas, ferramentas avançadas) | pronta |
+| Testar controle, Assistente, Meus apps, Perfis | próximas etapas; por enquanto abrem as telas da versão anterior |
+
+Screenshots (720p e 1080p) e uma animação em [`docs/screenshots/`](docs/screenshots/). Para gerar de novo, sem emulador:
+`./gradlew testDebugUnitTest --tests '*ScreenshotTest*'` (Robolectric + Roborazzi).
+
+A versão anterior do app continua acessível em **Configurar → Ferramentas avançadas**.
+
 ## Compilar
 
 Requisitos: JDK 17+ e Android SDK (platform 35).
 
 ```bash
 echo "sdk.dir=/caminho/do/Android/Sdk" > local.properties
-./gradlew assembleDebug
-# APK em app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease
+# APK em app/build/outputs/apk/release/app-release.apk (o dist/boctv.apk é este: release roda bem mais liso na TV)
 ```
 
 O APK é assinado com `keystore/boctv-debug.jks`, uma chave de teste versionada de propósito. Assim, versões novas instalam por cima das antigas. **Não use essa chave para nada sério.**
