@@ -32,6 +32,12 @@ const server = http.createServer((req, res) => {
   res.statusCode = 404; res.end();
 });
 
+/** Igual a ScriptBuilder.compact (Kotlin): tira o comentário inicial e as linhas só de comentário. */
+function compact(code) {
+  return code.replace(/^\s*\/\*[\s\S]*?\*\//, '')
+    .split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('//')).join('\n');
+}
+
 const FAKE = () => {
   const t0 = performance.now();
   Navigator.prototype.getGamepads = function () {
@@ -81,6 +87,39 @@ async function run(browser, query) {
   const cal = await run(browser, '&remap=1');
   check('calibrado: L2 OK', cal.l2code === 'OK', cal.l2);
   check('calibrado: R2 OK', cal.r2code === 'OK', cal.r2);
+
+  // TV Bro: a página de teste com a correção do alvo tvbro
+  config = { perfil: 'auto', calib: null };
+  const tvbro = await run(browser, '&remap=1&alvo=tvbro');
+  check('tvbro com correção: L2 OK', tvbro.l2code === 'OK', tvbro.l2);
+  check('tvbro com correção: R2 OK', tvbro.r2code === 'OK', tvbro.r2);
+
+  // Favorito: mesmo formato do ScriptBuilder.bookmarklet (compact + encodeURIComponent + void 0),
+  // executado numa página que já carregou e já leu o controle nativo.
+  config = { perfil: 'auto', calib: null };
+  const code = await (await fetch('http://127.0.0.1:' + server.address().port + '/remap.js?alvo=tvbro')).text();
+  const bm = 'javascript:' + encodeURIComponent(compact(code)) + 'void%200';
+  const page = await browser.newPage();
+  await page.addInitScript(FAKE);
+  await page.goto('http://127.0.0.1:' + server.address().port + '/gamepad.html?src=teste-favorito');
+  const before = await page.evaluate(() => navigator.getGamepads()[0].mapping);
+  const res = await page.evaluate(async (js) => {
+    (0, eval)(js);                                   // o que o navegador faz com a URL javascript:
+    await new Promise((r) => setTimeout(r, 4600));   // L2 da simulação começa em t=4 s
+    let max = 0, mid = false, g;
+    for (let i = 0; i < 60; i++) {
+      g = navigator.getGamepads()[0];
+      max = Math.max(max, g.buttons[6].value);
+      if (g.buttons[6].value > 0.1 && g.buttons[6].value < 0.9) mid = true;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return { mapping: g.mapping, max, mid, flag: !!window.__bocTvRemap };
+  }, decodeURIComponent(bm.slice('javascript:'.length)));
+  await page.close();
+  check('favorito: antes era mapping vazio', before === '', JSON.stringify(before));
+  check('favorito: tamanho razoável para colar', bm.length < 40000, bm.length + ' caracteres');
+  check('favorito: instala e força standard', res.flag && res.mapping === 'standard', JSON.stringify(res));
+  check('favorito: L2 analógico em buttons[6]', res.max > 0.9 && res.mid, JSON.stringify(res));
 
   await browser.close();
   server.close();

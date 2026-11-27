@@ -22,10 +22,21 @@ object Store {
         prefs = ctx.getSharedPreferences("boctv", Context.MODE_PRIVATE)
     }
 
-    /** Perfil inicial embutido no script do Better xCloud. */
-    var perfil: String
-        get() = prefs.getString("perfil", "auto") ?: "auto"
-        set(v) = prefs.edit().putString("perfil", v).apply()
+    /** Apps-alvo da correção; cada um tem o seu perfil. */
+    const val XCLOUD = "xcloud"
+    const val TVBRO = "tvbro"
+
+    fun alvoValido(a: String?) = if (a == TVBRO) TVBRO else XCLOUD
+
+    /** Perfil inicial embutido no script do app-alvo (a chave antiga "perfil" era do Better xCloud). */
+    fun perfil(alvo: String): String {
+        val a = alvoValido(alvo)
+        val legacy = if (a == XCLOUD) prefs.getString("perfil", null) else null
+        return prefs.getString("perfil.$a", null) ?: legacy ?: "auto"
+    }
+
+    fun setPerfil(alvo: String, id: String) =
+        prefs.edit().putString("perfil.${alvoValido(alvo)}", id).apply()
 
     private val calibFile get() = File(dir, "calibracao.json")
 

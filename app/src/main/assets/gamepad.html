@@ -30,7 +30,12 @@
 <pre id="out"></pre>
 <script>
   // Com ?remap=1 carrega o script de correção do Boc-tv antes do teste.
-  if (new URLSearchParams(location.search).get('remap') === '1') document.write('<script src="/remap.js"><\/script>');
+  (function () {
+    var q = new URLSearchParams(location.search);
+    if (q.get('remap') === '1') {
+      document.write('<script src="/remap.js?alvo=' + encodeURIComponent(q.get('alvo') || 'xcloud') + '"><\/script>');
+    }
+  })();
 </script>
 <script>
 (function () {
@@ -184,13 +189,15 @@
     else lines.push('Calibração deduzida: ' + JSON.stringify(calib));
     var block = lines.join('\n');
     $('out').textContent = block;
+    var noPad = !all.length;
     $('msg').textContent = 'Enviando resultado…';
 
     var payload = JSON.stringify({ block: block, id: id, l2code: l2code, l2: describe(l2), r2code: r2code, r2: describe(r2),
                                    calib: REMAP ? null : calib });
     fetch('/result?src=' + encodeURIComponent(SRC), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: payload })
       .then(function (r) {
-        $('msg').textContent = r.ok ? '✔ Resultado salvo no relatório. L2: ' + l2code + ' | R2: ' + r2code + '. Aperte A/OK para repetir.'
+        $('msg').textContent = noPad ? '⚠ Nenhum controle chegou à página. No TV Bro, ative a Navegação direta (menu do cursor) e repita.'
+                           : r.ok ? '✔ Resultado salvo no relatório. L2: ' + l2code + ' | R2: ' + r2code + '. Aperte A/OK para repetir.'
                                     : 'Falha ao salvar (HTTP ' + r.status + '). Tire foto do texto abaixo.';
       })
       .catch(function () { $('msg').textContent = 'Não consegui enviar ao app. Tire foto do texto abaixo.'; });
@@ -233,6 +240,10 @@
       });
       if (startPressed && !prevStart) start();
       prevStart = startPressed;
+      if (!list.length && performance.now() > 15000 && $('msg').textContent.indexOf('Aperte qualquer') === 0) {
+        $('msg').textContent = 'Aperte qualquer botão do controle. Se nada aparecer: no TV Bro, ative a Navegação direta ' +
+          '(menu do cursor) — sem ela o TV Bro usa o controle como mouse e a página não o recebe.';
+      }
       if (list.length && $('msg').textContent.indexOf('Aperte qualquer') === 0) {
         $('msg').textContent = 'Gamepad detectado. Aperte A (ou Start, ou OK no controle remoto) para iniciar o assistente de L2/R2.';
       }

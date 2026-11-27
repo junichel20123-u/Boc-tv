@@ -5,6 +5,7 @@ Objetivo: fazer o **Better xCloud** e o **TV Bro** reconhecerem o controle (8Bit
 O projeto vai por fases:
 - **Fase 1, diagnóstico** (itens 1–5 do app): descobre em que ponto o L2/R2 se perde, no Android (classificação do controle) ou no WebView/Chromium (mapeamento da Gamepad API).
 - **Fase 2, correção no Better xCloud** (item 6): script que corrige L2/R2 dentro do Better xCloud, sem root.
+- **Fase 2b, TV Bro** (item 7): Navegação direta + favorito (bookmarklet) com o mesmo script. Cada app tem o seu perfil.
 
 ## Instalar na TV (sem PC)
 
@@ -81,6 +82,24 @@ node --test tools/remap.test.mjs   # unidade: perfis, overlay, encadeamento com 
 node tools/e2e-remap.cjs           # ponta a ponta no Chromium headless (precisa do playwright)
 ```
 
+## Fase 2b — TV Bro
+
+### Por que o controle vira "mouse" no TV Bro
+O cursor virtual do TV Bro consome **todo** movimento do controle (`DPADNavigationEventsAdapter`, no código do TV Bro), e o WebView dele não repassa eventos de gamepad para a página enquanto o cursor está ativo. Por isso a página (Gamepad API) não vê o controle.
+
+### A correção
+1. **Navegação direta** (opção do próprio TV Bro, no menu do cursor): esconde o cursor e envia o controle direto para a página. Para sair: VOLTAR no controle remoto ou segurar B no controle. Se a opção não aparecer, atualize o TV Bro.
+2. Com o controle chegando à página, o L2/R2 tem o mesmo problema do Better xCloud. O TV Bro não tem userscript, mas executa URLs `javascript:`. Por isso a correção é um **favorito (bookmarklet)** com o mesmo script.
+
+### Passo a passo
+1. No app, abra **7. Corrigir no TV Bro** e escolha o perfil (separado do perfil do Better xCloud).
+2. **Testar no TV Bro SEM correção**: com a Navegação direta ativa, o controle deve aparecer na página. Se não aparecer, o relatório avisa.
+3. **Testar no TV Bro COM a correção**: L2 e R2 devem dar `OK`.
+4. Nos sites de jogo: no celular, abra `http://IP-DA-TV:8080/favorito` e copie o **favorito completo**. Com o site aberto no TV Bro, selecione a barra de endereço, cole pelo teclado do app **Google TV** e confirme. Quando o controle é detectado, aparece "Boc-tv" no canto.
+5. Salve como favorito do TV Bro para reusar. É preciso rodar de novo a cada página carregada.
+
+O **favorito curto** da mesma página carrega o script direto do app Boc-tv. Ele é mais fácil de colar, mas só funciona com o Boc-tv aberto, e o site pode bloquear.
+
 ## Compilar
 
 Requisitos: JDK 17+ e Android SDK (platform 35).
@@ -102,12 +121,13 @@ O APK é assinado com `keystore/boctv-debug.jks`, uma chave de teste versionada 
 | `WebGamepadActivity.kt` + `assets/gamepad.html` | Teste da Gamepad API no WebView do sistema |
 | `ReportServer.kt` | Servidor HTTP local: relatório, script de correção e recebimento dos resultados da página |
 | `assets/boctv-remap.js` | Script de correção de L2/R2 (perfis + overlay de troca de perfil) |
-| `ScriptBuilder.kt` / `XcloudActivity.kt` | Monta o script com o perfil/calibração e tela para entregá-lo ao Better xCloud |
+| `ScriptBuilder.kt` | Monta o script e o favorito (bookmarklet) com o perfil do app-alvo e a calibração |
+| `FixActivity.kt` / `TvBro.kt` | Tela de correção por app (Better xCloud / TV Bro) e abertura de páginas no TV Bro |
 | `Report.kt` / `Store.kt` | Monta, salva e persiste o relatório e as conclusões |
 
 Sem dependências externas: só o framework Android e o stdlib do Kotlin. minSdk 26.
 
 ## Próximas fases
 
-- **TV Bro**: não encontrei suporte a userscript no TV Bro. Caminhos possíveis: um fork do TV Bro (open source) com o mesmo script embutido, ou Shizuku (via depuração sem fio) criando um gamepad virtual, com um experimento mínimo antes.
-- **Fase 3**: perfil por app (detectar o app em foco).
+- **Perfil por app** já existe para os dois alvos (Better xCloud e TV Bro), porque a correção roda dentro de cada app. Detectar o app em foco só faria sentido com uma correção no nível do sistema.
+- **Nível do sistema** (Shizuku + gamepad virtual): só se os scripts não bastarem ou para corrigir outros apps.

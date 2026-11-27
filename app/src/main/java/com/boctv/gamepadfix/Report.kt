@@ -57,6 +57,11 @@ object Report {
             out += "${srcName(src)} — ${r[2]}: L2 = ${r[4]} | R2 = ${r[6]}"
         }
 
+        web.lastOrNull { it[1].startsWith("tvbro") }?.let { r ->
+            if (r[2] == "(nenhum gamepad)") out += "⚠ O TV Bro não repassou o controle para a página. " +
+                "Ative a Navegação direta no menu do cursor do TV Bro e repita o teste."
+        }
+
         val lastLive = live.lastOrNull()
         val lastWeb = web.lastOrNull { it[1] == "webview" }
         if (lastLive != null && lastWeb != null) {
@@ -98,7 +103,7 @@ object Report {
         appendLine("Build: ${Build.FINGERPRINT}")
         appendLine("WebView: ${webViewVersion()}")
         appendLine("App: ${BuildConfigInfo.version}")
-        appendLine("Script Better xCloud: perfil inicial = ${Store.perfil} | calibração = ${Store.calib() ?: "nenhuma"}")
+        appendLine("Perfis: Better xCloud = ${Store.perfil(Store.XCLOUD)} | TV Bro = ${Store.perfil(Store.TVBRO)} | calibração = ${Store.calib() ?: "nenhuma"}")
         appendLine()
         appendLine("--- CONCLUSÕES ---")
         conclusions().forEach { appendLine(it) }

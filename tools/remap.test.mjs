@@ -153,3 +153,20 @@ test('perfil salvo só vale enquanto o perfil inicial do script não muda', () =
   assert.equal(env({ perfil: 'auto' }, () => [], { ...storage }).ctx.__bocTvRemap.getPerfil(), 'so-botao');
   assert.equal(env({ perfil: 'z-rz-0a1' }, () => [], { ...storage }).ctx.__bocTvRemap.getPerfil(), 'z-rz-0a1');
 });
+
+test('favorito: instalado depois de a página já usar getGamepads, passa a corrigir', () => {
+  let t = 0;
+  class Navigator {}
+  Navigator.prototype.getGamepads = () => [pad({ axes: [0, 0, 0, 0, 1, -1] })];
+  const ctx = { Navigator, performance: { now: () => t }, localStorage: { getItem: () => null, setItem() {} } };
+  ctx.navigator = new Navigator();
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  assert.equal(ctx.navigator.getGamepads()[0].mapping, '', 'antes: nativo');
+  vm.runInContext(withConfig({ perfil: 'z-rz-menos1' }), ctx);
+  const g = ctx.navigator.getGamepads()[0];
+  assert.equal(g.mapping, 'standard');
+  assert.equal(g.buttons[6].value, 1);
+  vm.runInContext(withConfig({ perfil: 'desligado' }), ctx);  // rodar o favorito de novo não duplica o patch
+  assert.equal(ctx.navigator.getGamepads()[0].buttons[6].value, 1);
+});

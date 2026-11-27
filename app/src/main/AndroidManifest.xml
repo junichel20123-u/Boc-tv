@@ -41,7 +41,7 @@
             android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="false" />
         <activity
-            android:name=".XcloudActivity"
+            android:name=".FixActivity"
             android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="false" />
         <activity

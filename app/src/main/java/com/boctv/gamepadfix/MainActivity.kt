@@ -2,10 +2,8 @@ package com.boctv.gamepadfix
 
 import android.Manifest
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.LinearLayout
@@ -26,7 +24,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Ui.BG)
         }
         col.addView(Ui.title(this, "Boc-tv — diagnóstico do controle"))
-        col.addView(Ui.text(this, "Diagnóstico (1–5) e correção de L2/R2 no Better xCloud (6).", 16f, Ui.MUTED))
+        col.addView(Ui.text(this, "Diagnóstico (1–5) e correção de L2/R2 no Better xCloud (6) e no TV Bro (7).", 16f, Ui.MUTED))
 
         val menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun add(label: String, action: () -> Unit) {
@@ -44,12 +42,15 @@ class MainActivity : Activity() {
         add("3. Teste no WebView — Gamepad API (mesmo motor do Better xCloud)") {
             startActivity(Intent(this, WebGamepadActivity::class.java))
         }
-        add("4. Teste no TV Bro (abre a página de teste no navegador)") { openInTvBro() }
+        add("4. Teste no TV Bro (abre a página de teste no navegador)") { TvBro.open(this, TvBro.testUrl(remap = false)) }
         add("5. Salvar relatório em Download") { saveReport() }
         add("6. Corrigir no Better xCloud (script de L2/R2)") {
-            startActivity(Intent(this, XcloudActivity::class.java))
+            startActivity(FixActivity.intent(this, Store.XCLOUD))
         }
-        add("7. Apagar resultados dos testes") {
+        add("7. Corrigir no TV Bro (Navegação direta + favorito)") {
+            startActivity(FixActivity.intent(this, Store.TVBRO))
+        }
+        add("8. Apagar resultados dos testes") {
             Store.clear()
             Toast.makeText(this, "Resultados apagados", Toast.LENGTH_SHORT).show()
             refresh()
@@ -82,26 +83,6 @@ class MainActivity : Activity() {
         sb.appendLine()
         Report.conclusions().forEach { sb.appendLine(it) }
         status.text = sb.toString().trimEnd()
-    }
-
-    private fun testUrl(src: String) = "http://127.0.0.1:${App.port}/gamepad.html?src=$src"
-
-    private fun openInTvBro() {
-        if (App.port < 0) {
-            Toast.makeText(this, "Servidor local não iniciou", Toast.LENGTH_LONG).show()
-            return
-        }
-        val uri = Uri.parse(testUrl("tvbro"))
-        val intent = Intent(Intent.ACTION_VIEW, uri).setPackage("com.phlox.tvwebbrowser")
-        try {
-            startActivity(intent)
-        } catch (e: ActivityNotFoundException) {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(testUrl("navegador"))))
-            } catch (e2: ActivityNotFoundException) {
-                Toast.makeText(this, "Abra no navegador: ${testUrl("navegador")}", Toast.LENGTH_LONG).show()
-            }
-        }
     }
 
     private fun saveReport() {

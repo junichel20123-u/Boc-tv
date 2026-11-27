@@ -1,9 +1,10 @@
 package com.boctv.gamepadfix
 
 import android.content.Context
+import android.net.Uri
 import org.json.JSONObject
 
-/** Monta o script de correção (assets/boctv-remap.js) com o perfil e a calibração atuais. */
+/** Monta o script de correção (assets/boctv-remap.js) com o perfil do app-alvo e a calibração. */
 object ScriptBuilder {
 
     data class Perfil(val id: String, val nome: String, val descricao: String)
@@ -12,7 +13,7 @@ object ScriptBuilder {
         Perfil("auto", "Automático (recomendado)",
             "Detecta sozinho: Z/RZ com repouso −1 em axes[4]/[5], ou RX/RY usados como gatilho. Se o controle já for padrão, só força mapping 'standard'."),
         Perfil("padrao", "Padrão — LTRIGGER/RTRIGGER ou BRAKE/GAS",
-            "O Android já entrega os gatilhos certos; só força mapping 'standard' para o xCloud."),
+            "O Android já entrega os gatilhos certos; só força mapping 'standard'."),
         Perfil("z-rz-menos1", "Z/RZ como gatilho (repouso −1)",
             "L2/R2 = axes[4]/[5] do WebView, convertidos de −1..1 para 0..1."),
         Perfil("z-rz-0a1", "Z/RZ como gatilho (0 a 1)",
@@ -32,7 +33,7 @@ object ScriptBuilder {
     private const val HEADER = """// ==UserScript==
 // @name         Boc-tv — correção L2/R2 (Better xCloud)
 // @namespace    boctv
-// @version      0.2
+// @version      0.3
 // @description  Corrige gatilhos L2/R2 de controles não reconhecidos pelo WebView/Chromium.
 // @match        https://www.xbox.com/*
 // @match        https://play.xbox.com/*
@@ -41,16 +42,36 @@ object ScriptBuilder {
 // ==/UserScript==
 """
 
-    fun config(): String = JSONObject().apply {
-        put("perfil", Store.perfil)
+    fun config(alvo: String): String = JSONObject().apply {
+        put("perfil", Store.perfil(alvo))
         put("calib", Store.calib()?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject.NULL)
     }.toString()
 
-    fun build(ctx: Context, userscriptHeader: Boolean): String {
+    fun build(ctx: Context, alvo: String, userscriptHeader: Boolean): String {
         val src = ctx.assets.open("boctv-remap.js").use { it.readBytes().toString(Charsets.UTF_8) }
-        val cfg = config()
+        val cfg = config(alvo)
         val withCfg = Regex("""/\*BOCTV_CONFIG\*/[\s\S]*?/\*FIM\*/""")
             .replaceFirst(src, Regex.escapeReplacement("/*BOCTV_CONFIG*/$cfg/*FIM*/"))
         return if (userscriptHeader) HEADER + withCfg else withCfg
     }
+
+    /** Remove o comentário de abertura e as linhas só de comentário (deixa o favorito menor). */
+    fun compact(code: String): String = code
+        .replaceFirst(Regex("""^\s*/\*[\s\S]*?\*/"""), "")
+        .lines()
+        .filter { val t = it.trim(); t.isNotEmpty() && !t.startsWith("//") }
+        .joinToString("\n") { it.trim() }
+
+    /**
+     * Favorito (bookmarklet) com o script completo. Uri.encode mantém o mesmo conjunto seguro do
+     * encodeURIComponent; o "void 0" no fim impede o navegador de trocar a página pelo resultado.
+     */
+    fun bookmarklet(ctx: Context, alvo: String): String =
+        "javascript:" + Uri.encode(compact(build(ctx, alvo, false))) + "void%200"
+
+    /** Favorito curto: carrega o script do Boc-tv (o app precisa estar aberto na TV). */
+    fun loaderBookmarklet(port: Int, alvo: String): String =
+        "javascript:void(function(){var s=document.createElement('script');" +
+            "s.src='http://127.0.0.1:$port/remap.js?alvo=$alvo&t='+Date.now();" +
+            "(document.head||document.documentElement).appendChild(s)}())"
 }
