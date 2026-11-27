@@ -16,6 +16,9 @@ import kotlin.concurrent.thread
  *   GET  /               relatório em HTML (abrir no celular e copiar)
  *   GET  /relatorio.txt  relatório em texto puro
  *   GET  /gamepad.html   página de teste da Gamepad API (WebView do app e TV Bro)
+ *   GET  /remap.js       script de correção (perfil atual), usado no teste com ?remap=1
+ *   GET  /boctv-remap.user.js  o mesmo script com cabeçalho de userscript
+ *   GET  /script         página para copiar o script no celular
  *   POST /result?src=X   resultado enviado pela página de teste
  */
 object ReportServer {
@@ -90,6 +93,12 @@ object ReportServer {
                 respond(out, 200, "text/plain; charset=utf-8", Report.build().toByteArray())
             method == "GET" && path == "/gamepad.html" ->
                 respond(out, 200, "text/html; charset=utf-8", appCtx.assets.open("gamepad.html").use { it.readBytes() })
+            method == "GET" && path == "/remap.js" ->
+                respond(out, 200, "application/javascript; charset=utf-8", ScriptBuilder.build(appCtx, false).toByteArray())
+            method == "GET" && path == "/boctv-remap.user.js" ->
+                respond(out, 200, "application/javascript; charset=utf-8", ScriptBuilder.build(appCtx, true).toByteArray())
+            method == "GET" && path == "/script" ->
+                respond(out, 200, "text/html; charset=utf-8", scriptHtml().toByteArray())
             method == "POST" && path == "/result" -> {
                 val ok = storeWebResult(query["src"] ?: "navegador", body)
                 respond(out, if (ok) 200 else 400, "text/plain; charset=utf-8", (if (ok) "ok" else "erro").toByteArray())
@@ -103,6 +112,7 @@ object ReportServer {
         val o = JSONObject(json)
         val cleanSrc = src.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(24).ifEmpty { "navegador" }
         Store.addBlock(o.getString("block"))
+        if (cleanSrc == "webview") o.optJSONObject("calib")?.let { Store.saveCalib(it.toString()) }
         Store.addSummary(
             "WEB", cleanSrc, o.optString("id", "?"),
             o.optString("l2code", "?"), o.optString("l2", "?"),
@@ -127,6 +137,28 @@ a,button{color:#fff;background:#2e7dd7;border:0;border-radius:8px;padding:10px 1
 <button onclick="navigator.clipboard.writeText(document.getElementById('r').innerText).then(()=>this.textContent='Copiado ✔',()=>this.textContent='Selecione e copie manualmente')">Copiar relatório</button>
 <a href="/relatorio.txt">Abrir como .txt</a> <a href="/">Atualizar</a>
 <pre id="r">$report</pre></body></html>"""
+    }
+
+    private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    private fun scriptHtml(): String {
+        val script = esc(ScriptBuilder.build(appCtx, true))
+        return """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boc-tv script</title>
+<style>body{background:#101826;color:#e8eef4;font-family:sans-serif;margin:16px}
+textarea{width:100%;height:50vh;background:#1c2635;color:#e8eef4;border:0;border-radius:8px;padding:8px;font:12px monospace}
+button,a{color:#fff;background:#2e7dd7;border:0;border-radius:8px;padding:10px 14px;margin:4px 4px 12px 0;display:inline-block;text-decoration:none;font-size:15px}
+li{margin:4px 0}</style></head><body>
+<h2>Script de correção L2/R2 — perfil inicial: ${esc(ScriptBuilder.nome(Store.perfil))}</h2>
+<ol><li>Toque em <b>Copiar script</b>.</li>
+<li>Na TV, abra o Better xCloud → Configurações → <b>Custom userscript</b> e selecione o campo de texto.</li>
+<li>No app <b>Google TV</b> do celular (controle remoto), toque no ícone de teclado e cole o texto.</li>
+<li>Salve e reinicie o Better xCloud. Ao detectar o controle aparece "Boc-tv" no canto da tela.</li>
+<li>Dentro do jogo: segure <b>View + Menu</b> por 1,5 s para trocar de perfil.</li></ol>
+<button onclick="var t=document.getElementById('s');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>this.textContent='Copiado ✔',()=>{document.execCommand('copy');this.textContent='Copiado (se não, copie manualmente)'})">Copiar script</button>
+<a href="/boctv-remap.user.js">Abrir .user.js</a> <a href="/">Relatório</a>
+<textarea id="s" readonly>$script</textarea></body></html>"""
     }
 
     private fun parseQuery(q: String): Map<String, String> =

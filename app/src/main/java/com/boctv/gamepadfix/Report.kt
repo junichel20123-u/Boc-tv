@@ -86,6 +86,8 @@ object Report {
     private fun srcName(src: String) = when (src) {
         "webview" -> "WebView (motor do Better xCloud)"
         "tvbro" -> "TV Bro"
+        "webview-corrigido" -> "WebView COM a correção do Boc-tv"
+        "tvbro-corrigido" -> "TV Bro COM a correção do Boc-tv"
         else -> "Navegador ($src)"
     }
 
@@ -96,6 +98,7 @@ object Report {
         appendLine("Build: ${Build.FINGERPRINT}")
         appendLine("WebView: ${webViewVersion()}")
         appendLine("App: ${BuildConfigInfo.version}")
+        appendLine("Script Better xCloud: perfil inicial = ${Store.perfil} | calibração = ${Store.calib() ?: "nenhuma"}")
         appendLine()
         appendLine("--- CONCLUSÕES ---")
         conclusions().forEach { appendLine(it) }

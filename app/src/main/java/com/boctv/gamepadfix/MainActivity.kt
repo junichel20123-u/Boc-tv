@@ -26,7 +26,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Ui.BG)
         }
         col.addView(Ui.title(this, "Boc-tv — diagnóstico do controle"))
-        col.addView(Ui.text(this, "Fase 1: descobrir como a TV e o WebView enxergam o L2/R2.", 16f, Ui.MUTED))
+        col.addView(Ui.text(this, "Diagnóstico (1–5) e correção de L2/R2 no Better xCloud (6).", 16f, Ui.MUTED))
 
         val menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun add(label: String, action: () -> Unit) {
@@ -46,7 +46,10 @@ class MainActivity : Activity() {
         }
         add("4. Teste no TV Bro (abre a página de teste no navegador)") { openInTvBro() }
         add("5. Salvar relatório em Download") { saveReport() }
-        add("6. Apagar resultados dos testes") {
+        add("6. Corrigir no Better xCloud (script de L2/R2)") {
+            startActivity(Intent(this, XcloudActivity::class.java))
+        }
+        add("7. Apagar resultados dos testes") {
             Store.clear()
             Toast.makeText(this, "Resultados apagados", Toast.LENGTH_SHORT).show()
             refresh()

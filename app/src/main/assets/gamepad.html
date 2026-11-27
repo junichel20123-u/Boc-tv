@@ -29,10 +29,15 @@
 <div id="pads"></div>
 <pre id="out"></pre>
 <script>
+  // Com ?remap=1 carrega o script de correção do Boc-tv antes do teste.
+  if (new URLSearchParams(location.search).get('remap') === '1') document.write('<script src="/remap.js"><\/script>');
+</script>
+<script>
 (function () {
   'use strict';
   var params = new URLSearchParams(location.search);
-  var SRC = params.get('src') || 'navegador';
+  var REMAP = params.get('remap') === '1';
+  var SRC = (params.get('src') || 'navegador') + (REMAP ? '-corrigido' : '');
   var STD = ['A','B','X','Y','LB','RB','LT/L2','RT/R2','Back','Start','LS','RS','↑','↓','←','→','Home'];
   var STEPS = [
     { id: 'repouso', text: 'Solte TODOS os botões e não mexa no controle (medindo repouso)…', s: 3 },
@@ -43,7 +48,8 @@
   var step = -1, stepEnd = 0, rec = {}, prevStart = false, events = [];
   var $ = function (id) { return document.getElementById(id); };
 
-  $('info').textContent = 'Origem: ' + SRC + ' — ' + navigator.userAgent;
+  $('info').textContent = 'Origem: ' + SRC + ' — ' + navigator.userAgent +
+    (REMAP ? (window.__bocTvRemap ? ' — CORREÇÃO ATIVA, perfil: ' + window.__bocTvRemap.getPerfil() : ' — correção NÃO carregou') : '');
   if (!navigator.getGamepads) {
     $('msg').textContent = 'Este navegador NÃO tem Gamepad API (navigator.getGamepads ausente). Contexto seguro: ' + window.isSecureContext;
   }
@@ -116,6 +122,23 @@
     return 'NENHUM';
   }
 
+  /** Deduz de onde vem o gatilho (para o perfil "calibrado" do script). */
+  function calibFor(ch, restAxes, expected) {
+    var exp = ch.b.filter(function (s) { return s.i === expected && s.mid; })[0];
+    if (exp) return { tipo: 'botao', indice: expected };
+    if (ch.a.length) {
+      var a = ch.a.slice().sort(function (x, y) { return (y.max - y.min) - (x.max - x.min); })[0];
+      var rest = restAxes[a.i];
+      var r = rest !== undefined ? rest : a.last;
+      return { tipo: 'eixo', indice: a.i, repouso: r < -0.5 ? -1 : 0 };
+    }
+    if (ch.b.length) {
+      var b = ch.b.slice().sort(function (x, y) { return y.max - x.max; })[0];
+      return { tipo: 'botao', indice: b.i };
+    }
+    return null;
+  }
+
   function finish() {
     step = -1;
     // Gamepad principal: o que mais mudou nas etapas L2/R2/direito.
@@ -150,11 +173,21 @@
     lines.push('L2 → ' + l2code + ': ' + describe(l2) + '   (esperado: buttons[6])');
     lines.push('R2 → ' + r2code + ': ' + describe(r2) + '   (esperado: buttons[7])');
     lines.push('Analógico direito → ' + describe(rs) + '   (esperado: axes[2], axes[3])');
+    var restAxes = rest ? rest.a.map(function (s) { return s ? s.last : undefined; }) : [];
+    var rsAxes = rs.a.map(function (s) { return s.i; }).sort(function (x, y) { return x - y; });
+    var calib = {
+      l2: calibFor(l2, restAxes, 6),
+      r2: calibFor(r2, restAxes, 7),
+      direito: rsAxes.length >= 2 ? { x: rsAxes[0], y: rsAxes[1] } : null
+    };
+    if (REMAP) lines.push('Perfil da correção: ' + (window.__bocTvRemap ? window.__bocTvRemap.getPerfil() : 'script não carregou'));
+    else lines.push('Calibração deduzida: ' + JSON.stringify(calib));
     var block = lines.join('\n');
     $('out').textContent = block;
     $('msg').textContent = 'Enviando resultado…';
 
-    var payload = JSON.stringify({ block: block, id: id, l2code: l2code, l2: describe(l2), r2code: r2code, r2: describe(r2) });
+    var payload = JSON.stringify({ block: block, id: id, l2code: l2code, l2: describe(l2), r2code: r2code, r2: describe(r2),
+                                   calib: REMAP ? null : calib });
     fetch('/result?src=' + encodeURIComponent(SRC), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: payload })
       .then(function (r) {
         $('msg').textContent = r.ok ? '✔ Resultado salvo no relatório. L2: ' + l2code + ' | R2: ' + r2code + '. Aperte A/OK para repetir.'

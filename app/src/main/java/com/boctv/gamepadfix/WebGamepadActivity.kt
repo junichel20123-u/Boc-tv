@@ -16,6 +16,11 @@ import android.webkit.WebViewClient
  */
 class WebGamepadActivity : Activity() {
 
+    companion object {
+        /** true = carrega o script de correção (perfil atual) antes do teste. */
+        const val EXTRA_REMAP = "remap"
+    }
+
     private lateinit var web: WebView
     private lateinit var backExit: BackExit
 
@@ -38,7 +43,8 @@ class WebGamepadActivity : Activity() {
         web.requestFocus()
         // 127.0.0.1 é "contexto seguro", exigido pela Gamepad API nas versões novas do Chromium.
         if (App.port > 0) {
-            web.loadUrl("http://127.0.0.1:${App.port}/gamepad.html?src=webview")
+            val remap = if (intent.getBooleanExtra(EXTRA_REMAP, false)) "&remap=1" else ""
+            web.loadUrl("http://127.0.0.1:${App.port}/gamepad.html?src=webview$remap")
         } else {
             web.loadUrl("file:///android_asset/gamepad.html")
         }

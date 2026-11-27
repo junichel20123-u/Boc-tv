@@ -2,18 +2,20 @@
 
 Objetivo: fazer o **Better xCloud** e o **TV Bro** reconhecerem o controle (8BitDo Ultimate 2) como gamepad, com L2/R2 funcionando, numa Google TV **sem root**.
 
-O projeto vai por fases. Esta é a **Fase 1: diagnóstico**. Ela descobre em que ponto o L2/R2 se perde: no Android (classificação do controle) ou no WebView/Chromium (mapeamento da Gamepad API).
+O projeto vai por fases:
+- **Fase 1, diagnóstico** (itens 1–5 do app): descobre em que ponto o L2/R2 se perde, no Android (classificação do controle) ou no WebView/Chromium (mapeamento da Gamepad API).
+- **Fase 2, correção no Better xCloud** (item 6): script que corrige L2/R2 dentro do Better xCloud, sem root.
 
 ## Instalar na TV (sem PC)
 
-APK pronto: [`dist/boctv-diagnostico.apk`](dist/boctv-diagnostico.apk)
+APK pronto: [`dist/boctv.apk`](dist/boctv.apk)
 
 **Opção A — app Downloader na TV**
 1. Instale o **Downloader** (AFTVnews) pela Play Store da TV.
 2. Em Configurações → Sistema → Sobre, clique 7× em "Build do SO" para ativar as opções de desenvolvedor.
 3. Em Configurações → Apps → Segurança e restrições → **Fontes desconhecidas**, permita o Downloader.
 4. No Downloader, digite a URL:
-   `https://github.com/junichel20123-u/Boc-tv/raw/ccr-8ae0e430-4vufiy/dist/boctv-diagnostico.apk`
+   `https://github.com/junichel20123-u/Boc-tv/raw/ccr-8ae0e430-4vufiy/dist/boctv.apk`
 5. Instale. O app aparece no launcher como **Boc-tv Controle**.
 
 **Opção B — pelo celular**
@@ -22,7 +24,7 @@ Baixe o APK no celular pelo link acima e envie para a TV com o app **Send Files 
 **Com PC (referência)**
 ```bash
 adb connect IP-DA-TV:5555        # ou o par/porta da "Depuração sem fio"
-adb install -r dist/boctv-diagnostico.apk
+adb install -r dist/boctv.apk
 adb shell am start -n com.boctv.gamepadfix/.MainActivity
 ```
 
@@ -37,6 +39,47 @@ Faça tudo primeiro com o **dongle 2.4G** e depois repita com o controle em **Bl
 5. **Enviar o relatório**: no celular, na mesma rede Wi-Fi, abra o endereço que aparece na tela inicial do app (ex.: `http://192.168.0.20:8080`), toque em **Copiar relatório** e cole na conversa. O item 5 do menu também salva o relatório em `Download/`.
 
 Ao abrir, o app inicia um pequeno servidor HTTP só na rede local (porta 8080). Ele serve apenas o relatório e a página de teste.
+
+## Fase 2 — corrigir L2/R2 no Better xCloud
+
+### Por que o ajuste manual do Better xCloud não resolve
+O Chromium/WebView só conhece o mapeamento de alguns controles (Xbox, DualShock, Stadia…). O 8BitDo (vendor `2dc8`) cai no mapeamento genérico, com `mapping=""`. Nele, os gatilhos só viram `buttons[6]/[7]` analógicos se o Android expuser os eixos LTRIGGER/BRAKE **e** RTRIGGER/GAS. Se o controle usa Z/RZ (ou RX/RY) como gatilho, eles vão parar em `axes[4]/[5]` (ou no analógico direito), e os botões 6/7 ficam só digitais ou mudos. O "controller customization" do Better xCloud só remapeia botões que o xCloud já reconhece, então não tem como transformar esse eixo em gatilho.
+
+### A correção
+Um script (`app/src/main/assets/boctv-remap.js`) intercepta `navigator.getGamepads()` e devolve o controle em formato padrão (`mapping: "standard"`), com L2/R2 corrigidos conforme o perfil:
+
+| Perfil | Quando usar | O que faz |
+|---|---|---|
+| Automático | padrão | detecta Z/RZ com repouso −1 ou RX/RY como gatilho; se o controle já for padrão, não mexe nos gatilhos |
+| Padrão (LTRIGGER/RTRIGGER, BRAKE/GAS) | Android já entrega certo | só força `mapping: "standard"` |
+| Z/RZ repouso −1 | gatilho em Z/RZ de −1 a 1 | L2/R2 = `axes[4]/[5]` convertidos para 0..1 |
+| Z/RZ 0 a 1 | gatilho em Z/RZ de 0 a 1 | L2/R2 = `axes[4]/[5]` |
+| RX/RY como gatilho | gatilho em RX/RY | L2/R2 = `axes[2]/[3]`; analógico direito vem de `axes[4]/[5]` |
+| Só botão | gatilho digital ou instável | L2/R2 = 0 ou 1 |
+| Calibrado | usa o que o "Teste no WebView" mediu | índices e repouso medidos no seu controle |
+| Desligado | comparação | não altera nada |
+
+O `id` do controle é mantido, então as customizações que você já fez no Better xCloud continuam valendo.
+
+### Passo a passo
+1. No app, rode o **3. Teste no WebView** sem a correção. Ele salva a calibração.
+2. Abra **6. Corrigir no Better xCloud**, escolha o perfil (comece pelo Automático) e use **Testar a correção aqui**. L2 e R2 devem aparecer como `OK`.
+3. No celular (mesma Wi-Fi), abra `http://IP-DA-TV:8080/script` e toque em **Copiar script**.
+4. Na TV: Better xCloud → Configurações → **Custom userscript** → selecione o campo de texto. Cole pelo teclado do app **Google TV** do celular (ícone de teclado no controle remoto).
+5. Salve e reinicie o Better xCloud. Quando o controle é detectado, aparece "Boc-tv" no canto da tela.
+6. Para trocar de perfil dentro do jogo: segure **View + Menu por 1,5 s**, escolha com **LB/RB** (ou ←/→) e confirme com **A** (B cancela). O perfil fica salvo. Enquanto o menu está aberto, o jogo recebe o controle parado.
+
+O script também funciona em Tampermonkey/Kiwi: `http://IP-DA-TV:8080/boctv-remap.user.js`.
+
+Limitações:
+- Se o Android nem entrega o gatilho ao WebView (a fase 1 mostra L2 = `NENHUM`), nenhum script resolve.
+- Se você usar o modo mouse e teclado (MKB) do Better xCloud, ele pode passar por cima da correção.
+
+### Testes
+```bash
+node --test tools/remap.test.mjs   # unidade: perfis, overlay, encadeamento com o Better xCloud
+node tools/e2e-remap.cjs           # ponta a ponta no Chromium headless (precisa do playwright)
+```
 
 ## Compilar
 
@@ -57,12 +100,14 @@ O APK é assinado com `keystore/boctv-debug.jks`, uma chave de teste versionada 
 | `DeviceInfo.kt` | Descreve cada `InputDevice` (sources, vendor/product, eixos, teclas) e gera alertas |
 | `LiveTestActivity.kt` | Captura KeyEvent/MotionEvent ao vivo + assistente L2/R2 |
 | `WebGamepadActivity.kt` + `assets/gamepad.html` | Teste da Gamepad API no WebView do sistema |
-| `ReportServer.kt` | Servidor HTTP local: relatório e recebimento dos resultados da página |
+| `ReportServer.kt` | Servidor HTTP local: relatório, script de correção e recebimento dos resultados da página |
+| `assets/boctv-remap.js` | Script de correção de L2/R2 (perfis + overlay de troca de perfil) |
+| `ScriptBuilder.kt` / `XcloudActivity.kt` | Monta o script com o perfil/calibração e tela para entregá-lo ao Better xCloud |
 | `Report.kt` / `Store.kt` | Monta, salva e persiste o relatório e as conclusões |
 
 Sem dependências externas: só o framework Android e o stdlib do Kotlin. minSdk 26.
 
-## Próximas fases (dependem do relatório)
+## Próximas fases
 
-- **Better xCloud**: script que remapeia `navigator.getGamepads()` com perfis prontos (LTRIGGER/RTRIGGER, BRAKE/GAS, Z/RZ com repouso −1, RX/RY, só botão).
-- **TV Bro**: só tem correção no nível do sistema. Caminho: Shizuku (via depuração sem fio) criando um gamepad virtual, com um experimento mínimo antes para ver se a TV permite.
+- **TV Bro**: não encontrei suporte a userscript no TV Bro. Caminhos possíveis: um fork do TV Bro (open source) com o mesmo script embutido, ou Shizuku (via depuração sem fio) criando um gamepad virtual, com um experimento mínimo antes.
+- **Fase 3**: perfil por app (detectar o app em foco).

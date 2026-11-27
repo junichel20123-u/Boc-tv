@@ -1,6 +1,7 @@
 package com.boctv.gamepadfix
 
 import android.content.Context
+import android.content.SharedPreferences
 import java.io.File
 
 /**
@@ -14,10 +15,26 @@ import java.io.File
  */
 object Store {
     private lateinit var dir: File
+    private lateinit var prefs: SharedPreferences
 
     fun init(ctx: Context) {
         dir = ctx.filesDir
+        prefs = ctx.getSharedPreferences("boctv", Context.MODE_PRIVATE)
     }
+
+    /** Perfil inicial embutido no script do Better xCloud. */
+    var perfil: String
+        get() = prefs.getString("perfil", "auto") ?: "auto"
+        set(v) = prefs.edit().putString("perfil", v).apply()
+
+    private val calibFile get() = File(dir, "calibracao.json")
+
+    /** Última calibração medida no teste do WebView (JSON), ou null. */
+    @Synchronized
+    fun calib(): String? = if (calibFile.exists()) calibFile.readText().ifBlank { null } else null
+
+    @Synchronized
+    fun saveCalib(json: String) = calibFile.writeText(json)
 
     private val blocksFile get() = File(dir, "resultados.txt")
     private val summaryFile get() = File(dir, "resumo.tsv")
@@ -42,5 +59,6 @@ object Store {
     fun clear() {
         blocksFile.delete()
         summaryFile.delete()
+        calibFile.delete()
     }
 }
