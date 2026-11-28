@@ -1,7 +1,10 @@
-# Publica uma release do GitHub com o APK quando uma tag "v*" é enviada.
+# Publica uma release do GitHub com o APK (dist/boctv.apk).
+# - Manual: Actions → Release → Run workflow (cria a tag "v<versionName>" se ainda não existir).
+# - Automático: ao enviar uma tag "v*".
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
 
@@ -19,6 +22,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test -f dist/boctv.apk
-          gh release create "$GITHUB_REF_NAME" dist/boctv.apk \
-            --title "Boc-tv $GITHUB_REF_NAME" \
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            TAG="v$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "A release $TAG já existe; nada a fazer."
+            exit 0
+          fi
+          gh release create "$TAG" dist/boctv.apk \
+            --target "$GITHUB_SHA" \
+            --title "Boc-tv $TAG" \
             --notes-file docs/RELEASE_NOTES.md
