@@ -11,17 +11,20 @@ Na TV, permita "Fontes desconhecidas" para o navegador ou o Downloader. A instal
 - **Assistente de correção:** detecta como o controle envia L2/R2 e sugere o perfil certo.
 - **Meus apps:** correção Corrigido/Original e perfil para o Better xCloud e o TV Bro.
 - **Perfis:** perfis prontos e os seus, com prévia ao vivo, duplicar, editar e apagar.
-- **Mini launcher:** um botão do controle abre, por cima do Better xCloud ou do TV Bro, um painel para ligar/desligar a correção e trocar o perfil.
+- **Mini launcher dentro do jogo:** segurando View + Menu (ou outra combinação escolhida em Meus apps), abre um painel no Better xCloud ou no TV Bro para ligar/desligar a correção e trocar o perfil.
 - **Ferramentas avançadas:** diagnóstico completo e relatório pelo celular em `http://IP-DA-TV:8080`.
 
 ### Primeiros passos
 1. Testar controle → **Corrigir L2/R2** → **Usar no Better xCloud**.
 2. Meus apps → **Instalar**: no celular, abra `http://IP-DA-TV:8080/script` e cole o script em Better xCloud → Configurações → Custom userscript.
-3. Opcional: em Meus apps, defina o botão do mini launcher e ative o serviço de acessibilidade.
+3. No jogo, segure **View + Menu por 1,5 s** para abrir o mini launcher.
+
+### Novidades da 0.10.0
+- **Instala sem bloqueio do Play Protect.** A versão 0.9.1 era barrada ("O app foi bloqueado para proteger seu dispositivo") porque o mini launcher usava um serviço de Acessibilidade. Agora o mini launcher é desenhado pelo próprio script dentro do jogo, e o app só pede acesso à internet.
+- Se você já colou o script antes, **cole de novo** (Meus apps → Instalar) para ter o mini launcher novo.
 
 ### Avisos
-- Primeira versão publicada; ainda não foi validada numa TV real. Se algo não funcionar, envie o relatório (`http://IP-DA-TV:8080`).
-- O mini launcher é experimental.
+- Ainda não foi validado numa TV real. Se algo não funcionar, envie o relatório (`http://IP-DA-TV:8080`).
 - O APK é assinado com uma chave de teste.
 
 Detalhes completos no [README](https://github.com/junichel20123-u/Boc-tv#readme).

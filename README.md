@@ -5,9 +5,10 @@ App para Android TV / Google TV que **corrige os gatilhos L2/R2** de controles q
 - Testa o controle ao vivo: frente, traseira, gatilhos e botões extras.
 - Descobre sozinho como o seu controle envia L2/R2 e sugere o perfil certo.
 - Aplica a correção dentro do **Better xCloud** e do **TV Bro**, com um perfil para cada app.
-- Tem um mini launcher que abre por cima do Better xCloud e do TV Bro, para ligar/desligar a correção e trocar o perfil sem sair do jogo.
+- Tem um **mini launcher dentro do jogo**: segurando View + Menu, abre um painel para ligar/desligar a correção e trocar o perfil sem sair do Better xCloud ou do TV Bro.
+- **Instala sem bloqueio do Play Protect:** o app só pede acesso à internet (não usa Acessibilidade, SMS nem notificações).
 
-Versão atual: **0.9.1**
+Versão atual: **0.10.0**
 
 ![Tela inicial](docs/screenshots/50-marca-inicio-1080p.png)
 
@@ -38,7 +39,7 @@ adb shell am start -n com.boctv.gamepadfix/.ui.TvActivity
 3. **Meus apps → Instalar:** coloque a correção no app.
    - **Better xCloud:** no celular, abra `http://IP-DA-TV:8080/script`, copie o script e cole em Better xCloud → Configurações → **Custom userscript**, pelo teclado do app Google TV no celular.
    - **TV Bro:** ative a **Navegação direta** do TV Bro e use o favorito de `http://IP-DA-TV:8080/favorito`.
-4. **Opcional, mini launcher:** em Meus apps, defina um botão do controle e ative o serviço de acessibilidade.
+4. **No jogo:** segure **View + Menu por 1,5 s** para abrir o mini launcher. A combinação pode ser trocada em Meus apps.
 
 O endereço `http://IP-DA-TV:8080` aparece em **Configurar**. O celular precisa estar na mesma rede Wi-Fi.
 
@@ -56,7 +57,7 @@ Tudo funciona só com o controle remoto ou com o controle de videogame:
 | **Início** | Faixa de status: controle detectado, correção e perfil em uso. Avisa quando o controle também aparece como mouse. |
 | **Testar controle** | Controle desenhado ao vivo, **de frente e de trás**. Os botões acendem, as barras de L2/R2 enchem e os analógicos se mexem. A vista vira para a traseira quando você aperta uma pá ou um botão extra, ou pelo botão "Ver trás". **Identificar pás** aprende qual botão cada pá (L4/R4) envia. **Detalhes** mostra IDs, eixos e de onde vem cada gatilho. Nesta tela os botões do controle de videogame não movem o foco; para sair por ele, segure **B por 2 s**. |
 | **Assistente de correção** | Passo a passo (solte tudo → L2 → R2 → analógico direito): detecta o eixo, explica o que encontrou, sugere o perfil e aplica no app. |
-| **Meus apps** | Better xCloud e TV Bro: correção **Corrigido/Original**, perfil de cada um e **Instalar**. Também define o botão do mini launcher e mostra se o serviço está ativo. |
+| **Meus apps** | Better xCloud e TV Bro: correção **Corrigido/Original**, perfil de cada um e **Instalar**. Também escolhe a combinação que abre o mini launcher no jogo (View + Menu, L3 + R3 ou LB + RB). |
 | **Perfis** | Perfis prontos e os seus, com **prévia ao vivo**, "Usar em", **Duplicar e editar** e Apagar. |
 | **Configurar** | **Animações reduzidas** (para TVs e boxes mais lentos), endereço do relatório e **Ferramentas avançadas** (o diagnóstico completo). |
 
@@ -84,7 +85,15 @@ O script de correção (`app/src/main/assets/boctv-remap.js`) roda dentro do app
 | Seus perfis | criados na tela Perfis | o que você configurou |
 | Desligado (Original) | para comparar | não altera nada |
 
-**Trocar de perfil dentro do jogo:** segure **View + Menu por 1,5 s**, escolha com **LB/RB** (ou ←/→) e confirme com **A** (B cancela). O perfil fica salvo. Enquanto o menu está aberto, o jogo recebe o controle parado. Quando o controle é detectado, aparece "Boc-tv" no canto da tela.
+**Mini launcher dentro do jogo:** segure **View + Menu por 1,5 s** (ou a combinação escolhida em Meus apps). Abre um painel no canto superior direito com:
+- **Correção** Ligada/Desligada (Corrigido/Original);
+- **Perfil** (A ou ←→, ou LB/RB, trocam);
+- **Fechar**;
+- e as barras ao vivo de L2/R2.
+
+Use ↑↓ para escolher, **A** para confirmar e **B** para fechar. O perfil fica salvo. Enquanto o painel está aberto, o jogo recebe o controle parado. Quando o controle é detectado, aparece um aviso pequeno com o perfil em uso.
+
+![Mini launcher dentro do jogo](docs/screenshots/34-painel-no-jogo.png)
 
 O script também funciona em Tampermonkey/Kiwi: `http://IP-DA-TV:8080/boctv-remap.user.js`.
 
@@ -102,44 +111,23 @@ O script também funciona em Tampermonkey/Kiwi: `http://IP-DA-TV:8080/boctv-rema
   - a **faixa** (de −1 a 1, de 0 a 1 ou automática), ou "liga/desliga" no caso de botão.
 
   Também escolhe de quais eixos vem o **analógico direito**.
-- Os seus perfis entram no script e aparecem no menu dentro do jogo e no mini launcher. **Cole o script de novo** depois de criar ou editar um perfil.
+- Os seus perfis entram no script e aparecem no mini launcher dentro do jogo. **Cole o script de novo** depois de criar ou editar um perfil.
 - **Prévia ao vivo:** mostra o L2/R2 e o analógico direito que o jogo receberia com aquele perfil. É uma aproximação, que imita o mapeamento do Chromium. A confirmação definitiva continua sendo o "Teste no WebView".
 
-### Botões extras e mini launcher
+### Botões extras
 - **Botões extras** (pás traseiras L4/R4, C/Z, captura…): o Testar controle reconhece e mostra cada um. O Chromium **descarta** esses botões em controles que ele não conhece, então o Better xCloud e o TV Bro nunca os recebem. Para usar uma pá como outro botão em qualquer app, mapeie no app **8BitDo Ultimate Software**, que grava no próprio controle.
-- **Mini launcher:** escolha um botão (de preferência uma pá) em **Meus apps → Definir botão** e ative o serviço em **Ativar serviço** (Configurações → Acessibilidade → Boc-tv).
-  - No **Better xCloud** ou no **TV Bro**, esse botão abre um painel no canto superior com **Correção** (Corrigido/Original), **Perfil** (OK passa para o próximo) e atalhos para o **Assistente** e o **Testar controle**.
-  - Fecha com VOLTAR, B ou o mesmo botão.
-  - Só abre nos apps registrados; em qualquer outro app o botão funciona normalmente.
-- **Como o mini launcher funciona, sem root e sem Shizuku:**
-  - O serviço de acessibilidade do Boc-tv recebe o botão antes do app e desenha o painel por cima.
-  - O script cria na página controles invisíveis (`boctv-estado`, `boctv-alternar`, `boctv-proximo`, `boctv-anterior`, `boctv-perfil`), que o serviço lê e aciona pela acessibilidade.
-  - Não é feito pela rede porque o Chromium bloqueia que uma página https (como o xbox.com) acesse `127.0.0.1`.
+- O mini launcher abre só com botões que chegam à página. Por isso uma pá sozinha não o abre, a não ser que você a mapeie para a combinação no app da 8BitDo, se ele permitir.
 
-## Diagnóstico (Ferramentas avançadas)
-
-Em **Configurar → Ferramentas avançadas** fica o diagnóstico completo, que é a versão anterior do app:
-
-1. **Dispositivos de entrada:** como a TV classifica o controle (GAMEPAD/JOYSTICK/MOUSE…, eixos, teclas).
-2. **Teste ao vivo (Android):** eventos de botões e eixos, com o assistente de L2/R2.
-3. **Teste no WebView:** o mesmo teste pela Gamepad API, que é o que o Better xCloud usa. Também salva a calibração.
-4. **Teste no TV Bro:** abre a página de teste no TV Bro.
-5. **Salvar relatório** em `Download/`.
-6. **Corrigir no Better xCloud** e 7. **Corrigir no TV Bro:** as telas antigas de correção.
-8. **Apagar resultados.**
-
-**Relatório:** no celular, abra `http://IP-DA-TV:8080` e toque em **Copiar relatório**. Ele traz a TV, o controle, os resultados dos testes, a calibração, os perfis e um veredito automático. Faça os testes com o **dongle 2.4G** e com **Bluetooth**: os resultados se acumulam e ficam separados por conexão.
-
-O app abre um pequeno servidor HTTP só na rede local (porta 8080), que serve apenas o relatório, a página de teste, o script e o favorito.
+### Por que o app não usa Acessibilidade
+No Brasil, o **Play Protect** bloqueia a instalação, pelo navegador ou pelo Downloader, de apps que pedem **Acessibilidade**, leitura de SMS ou de notificações: "O app foi bloqueado para proteger seu dispositivo". As versões 0.7 a 0.9.1 tinham um mini launcher com serviço de Acessibilidade e eram bloqueadas. A partir da 0.10.0, o mini launcher é desenhado pelo próprio script dentro da página. Assim, o app não pede nenhuma permissão sensível e instala normalmente, sem contornar a proteção.
 
 ## Limitações conhecidas
 
 - Se o Android nem entrega o gatilho (o assistente diz "O controle não enviou o gatilho"), nenhum perfil resolve. Tente o outro modo de conexão do controle.
 - O modo mouse e teclado (MKB) do Better xCloud pode passar por cima da correção.
 - Botões extras não chegam ao Better xCloud nem ao TV Bro (veja acima).
-- O mini launcher ainda não foi testado num Better xCloud de verdade. Ele depende de o WebView do app expor a página à acessibilidade, o que costuma ser o padrão.
 - A prévia ao vivo da tela Perfis é uma aproximação.
-- Depois de mudar perfis no app, é preciso **colar o script de novo**. Trocar o perfil pelo menu do jogo ou pelo mini launcher não precisa.
+- Depois de mudar perfis ou a combinação do mini launcher no app, é preciso **colar o script de novo**. Trocar o perfil pelo mini launcher, dentro do jogo, não precisa.
 
 ## Para desenvolvedores
 
@@ -156,8 +144,8 @@ O `settings.gradle.kts` usa primeiro o espelho público do Google para o Maven C
 
 ### Testes
 ```bash
-node --test tools/remap.test.mjs   # script: perfis, menu no jogo, ponte de acessibilidade, perfis do usuário
-node tools/e2e-remap.cjs           # ponta a ponta no Chromium headless (precisa do playwright)
+node --test tools/remap.test.mjs   # script: perfis, mini launcher no jogo, perfis do usuário
+node tools/e2e-remap.cjs           # ponta a ponta no Chromium headless, inclui o mini launcher (precisa do playwright)
 ./gradlew testDebugUnitTest        # Kotlin: sugestão de perfil, perfis do usuário, prévia + screenshots
 ```
 Os screenshots são gerados sem emulador (Robolectric + Roborazzi) em 1280×720 e 1920×1080, e salvos em `docs/screenshots/`.
@@ -175,20 +163,18 @@ Testes: JUnit, Robolectric 4.14.1, Roborazzi 1.32.2 e `ui-test-junit4`. minSdk 2
 
 | Arquivo / pacote | Função |
 |---|---|
-| `assets/boctv-remap.js` | Script de correção: perfis, menu no jogo, ponte de acessibilidade, perfis do usuário (`CONFIG.meus`) |
+| `assets/boctv-remap.js` | Script de correção: perfis, mini launcher dentro da página, perfis do usuário (`CONFIG.meus`) |
 | `assets/gamepad.html` | Página de teste da Gamepad API (WebView e TV Bro) e calibração |
 | `ScriptBuilder.kt` | Monta o script e o favorito com o perfil de cada app, a calibração e os perfis do usuário |
-| `Store.kt` | Preferências: perfil e Corrigido/Original por app, botão do mini launcher, pás, resultados |
+| `Store.kt` | Preferências: perfil e Corrigido/Original por app, combinação do mini launcher, pás, resultados |
 | `MeusPerfis.kt` | Perfis criados pelo usuário (salvar, modelos para "Duplicar", JSON para o script) |
 | `DeviceInfo.kt` | Descreve cada controle (sources, fabricante/produto, eixos, teclas) e gera alertas |
 | `TriggerAnalyzer.kt` / `ProfileSuggester.kt` | Análise de como L2/R2 chegam e a sugestão de perfil |
-| `MiniLauncherService.kt` | Serviço de acessibilidade do mini launcher e ponte com a página (`PageBridge`) |
 | `ReportServer.kt` / `Report.kt` | Servidor local (relatório, `/script`, `/favorito`, `/boctv-remap.user.js`) e relatório |
 | `ui/TvActivity.kt` / `ui/BocApp.kt` | Entrada do app, navegação, captura do controle por tela |
 | `ui/theme/BocTheme.kt` | **Tema único:** cores, tipografia, espaçamentos, durações, modo reduzido |
 | `ui/components/` | Foco animado, cartões, chips, toggle com mola, check de confirmação, ícones |
 | `ui/home`, `ui/test`, `ui/wizard`, `ui/apps`, `ui/profiles`, `ui/settings` | Uma pasta por tela (estado/ViewModel + UI) |
-| `ui/launcher/` | Painel do mini launcher (Compose numa janela do serviço) |
 | `ui/input/InputHub.kt` | Entrada ao vivo do controle (botões, eixos, extras) |
 | `MainActivity`, `LiveTestActivity`, `WebGamepadActivity`, `FixActivity`, … | Telas antigas (Ferramentas avançadas) |
 

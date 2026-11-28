@@ -38,9 +38,6 @@ import androidx.tv.material3.Text
 import com.boctv.gamepadfix.ui.apps.AppsActions
 import com.boctv.gamepadfix.ui.apps.AppsScreen
 import com.boctv.gamepadfix.ui.apps.FAKE_APPS
-import com.boctv.gamepadfix.ui.launcher.MiniLauncher
-import com.boctv.gamepadfix.ui.launcher.MiniLauncherActions
-import com.boctv.gamepadfix.ui.launcher.MiniLauncherState
 import com.boctv.gamepadfix.ui.theme.BocType
 import com.boctv.gamepadfix.Fonte
 import com.boctv.gamepadfix.MeuPerfil
@@ -317,7 +314,7 @@ class ScreenshotTest {
 
     // ---------- Meus apps, mini launcher e botões extras ----------
 
-    private val appsNoop = AppsActions({}, {}, {}, {}, {})
+    private val appsNoop = AppsActions({}, {}, {}, {})
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
@@ -325,39 +322,8 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
-    fun meus_apps_definindo_botao_720p() = shot("31-meus-apps-definindo-botao-720p") {
-        AppsScreen(FAKE_APPS.copy(assigning = true, serviceOn = false), 6, {}, appsNoop)
-    }
-
-    @Composable
-    private fun FakeGame(content: @Composable () -> Unit) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Brush.linearGradient(listOf(Color(0xFF1B3A5C), Color(0xFF0B1320), Color(0xFF3B1E10)))),
-        ) {
-            Text("(jogo rodando no Better xCloud)", style = BocType.Headline.copy(color = Color.White.copy(alpha = 0.35f)),
-                modifier = Modifier.align(Alignment.Center))
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 40.dp)) { content() }
-        }
-    }
-
-    private val launcherNoop = MiniLauncherActions({}, {}, {}, {}, {})
-
-    @Test
-    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun mini_launcher_1080p() = shot("32-mini-launcher-1080p") {
-        FakeGame {
-            MiniLauncher(MiniLauncherState("Better xCloud", "xcloud", installed = true, perfil = "z-rz-menos1", hotkeyName = "BUTTON_C"), launcherNoop)
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
-    fun mini_launcher_sem_correcao_720p() = shot("33-mini-launcher-sem-correcao-720p") {
-        FakeGame {
-            MiniLauncher(MiniLauncherState("TV Bro", "tvbro", installed = false, hotkeyName = "BUTTON_C"), launcherNoop)
-        }
+    fun meus_apps_combinacao_720p() = shot("31-meus-apps-combinacao-720p") {
+        AppsScreen(FAKE_APPS.copy(comboNome = "L3 + R3"), 6, {}, appsNoop)
     }
 
     @Test

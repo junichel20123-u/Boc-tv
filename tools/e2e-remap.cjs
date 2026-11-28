@@ -121,29 +121,44 @@ async function run(browser, query) {
   check('favorito: instala e força standard', res.flag && res.mapping === 'standard', JSON.stringify(res));
   check('favorito: L2 analógico em buttons[6]', res.max > 0.9 && res.mid, JSON.stringify(res));
 
-  // Ponte do mini launcher: controles invisíveis expostos na árvore de acessibilidade
-  config = { perfil: 'auto', calib: null };
-  const pb = await browser.newPage();
-  await pb.addInitScript(FAKE);
-  await pb.goto('http://127.0.0.1:' + server.address().port + '/gamepad.html?src=teste-ponte&remap=1');
-  await pb.waitForFunction(() => !!document.querySelector('[data-boctv]'));
-  const roles = await Promise.all(['boctv-alternar', 'boctv-proximo', 'boctv-anterior']
-    .map((n) => pb.getByRole('button', { name: n, exact: true }).count()));
-  check('ponte: 3 botões na árvore de acessibilidade', roles.every((c) => c === 1), JSON.stringify(roles));
-  check('ponte: campo de perfil na árvore', (await pb.getByRole('textbox', { name: 'boctv-perfil' }).count()) === 1);
-  const estado = () => pb.evaluate(() => document.querySelector('[data-boctv] [role=status]').getAttribute('aria-label'));
-  check('ponte: estado inicial', (await estado()).includes('perfil=auto ativo=1'), await estado());
-  await pb.getByRole('button', { name: 'boctv-alternar', exact: true }).dispatchEvent('click');
-  check('ponte: alternar desliga', (await estado()).includes('perfil=desligado ativo=0'), await estado());
-  await pb.getByRole('button', { name: 'boctv-alternar', exact: true }).dispatchEvent('click');
-  check('ponte: alternar religa no perfil anterior', (await estado()).includes('perfil=auto ativo=1'), await estado());
-  await pb.getByRole('button', { name: 'boctv-proximo', exact: true }).dispatchEvent('click');
-  check('ponte: próximo perfil', (await estado()).includes('perfil=padrao'), await estado());
-  await pb.getByRole('textbox', { name: 'boctv-perfil' }).fill('so-botao');
-  check('ponte: texto define perfil (ACTION_SET_TEXT)', (await estado()).includes('perfil=so-botao'), await estado());
-  const visible = await pb.evaluate(() => { const r = document.querySelector('[data-boctv]').getBoundingClientRect(); return r.width <= 1 && r.height <= 1; });
-  check('ponte: invisível na tela (1px, recortado)', visible);
-  await pb.close();
+  // Mini launcher na página: segurar View + Menu abre o painel (screenshot em docs/screenshots)
+  config = { perfil: 'z-rz-menos1', calib: null, app: 'Better xCloud', combo: 'view-menu' };
+  const pm = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await pm.addInitScript(() => {
+    const t0 = performance.now();
+    Navigator.prototype.getGamepads = function () {
+      const t = (performance.now() - t0) / 1000;
+      const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }));
+      const hold = t > 0.3 && t < 2.2;
+      if (hold) { buttons[8] = { value: 1, pressed: true }; buttons[9] = { value: 1, pressed: true }; }
+      const axes = [0, 0, 0, 0, -1, t > 2.4 ? 0.3 : -1];
+      return [{ index: 0, id: '8BitDo Ultimate 2 (Vendor: 2dc8 Product: 6012)', mapping: '', connected: true, timestamp: t, buttons, axes }];
+    };
+    // "jogo": xCloud chama getGamepads a cada quadro
+    const loop = () => { navigator.getGamepads(); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  });
+  const port = server.address().port;
+  const scriptJs = await (await fetch('http://127.0.0.1:' + port + '/remap.js')).text();
+  await pm.route('http://jogo.local/remap.js', (r) => r.fulfill({ contentType: 'application/javascript; charset=utf-8', body: scriptJs }));
+  await pm.route('http://jogo.local/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body:
+    '<html><body style="margin:0;background:linear-gradient(135deg,#1b3a5c,#0b1320,#3b1e10);height:100vh">' +
+    '<p style="font:32px sans-serif;color:rgba(255,255,255,.35);position:absolute;top:45%;width:100%;text-align:center">' +
+    '(jogo rodando no Better xCloud)</p>' +
+    '<script src="/remap.js"></scr' + 'ipt></body></html>' }));
+  await pm.goto('http://jogo.local/');
+  await pm.waitForFunction(() => window.__bocTvRemap && window.__bocTvRemap.isMenuOpen(), null, { timeout: 8000 });
+  await pm.waitForTimeout(800);
+  const painel = await pm.evaluate(() => {
+    const p = document.querySelector('.boctv-p');
+    return { texto: p.innerText, visivel: !p.classList.contains('off'), app: p.querySelector('.app').textContent };
+  });
+  check('painel: abre segurando View + Menu', painel.visivel, painel.texto.replace(/\s+/g, ' ').slice(0, 80));
+  check('painel: mostra Correção, Perfil e Fechar', /Correção/.test(painel.texto) && /Perfil/.test(painel.texto) && /Fechar/.test(painel.texto));
+  check('painel: nome do app', painel.app === 'Better xCloud', painel.app);
+  check('painel: perfil atual', painel.texto.includes('Z/RZ como gatilho (repouso −1)'));
+  await pm.screenshot({ path: require('path').join(__dirname, '../docs/screenshots/34-painel-no-jogo.png') });
+  await pm.close();
 
   await browser.close();
   server.close();

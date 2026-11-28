@@ -1,11 +1,11 @@
 /* Boc-tv — correção de L2/R2 (gatilhos) para o Better xCloud / navegadores Chromium.
  * Intercepta navigator.getGamepads() e devolve um gamepad "standard" corrigido pelo perfil.
- * Trocar de perfil pelo controle: segure View + Menu por 1,5 s.
+ * Mini launcher na página: segure a combinação (padrão View + Menu) por 1,5 s.
  */
 (function () {
   'use strict';
   var CONFIG = /*BOCTV_CONFIG*/{"perfil":"auto","calib":null}/*FIM*/;
-  var VERSION = '0.5';
+  var VERSION = '0.6';
   var G = typeof window !== 'undefined' ? window : globalThis;
   if (G.__bocTvRemap) return;
   var NavProto = G.Navigator && G.Navigator.prototype;
@@ -162,7 +162,40 @@
     return wrap(g, [0, 0, 0, 0], buttons);
   }
 
-  // ---------- overlay de troca de perfil ----------
+  // ---------- mini launcher dentro da página ----------
+  // Segurar a combinação (CONFIG.combo) abre um painel no canto superior direito:
+  // Correção Ligada/Desligada, Perfil e Fechar. Navegação: ↑↓ escolhe, A confirma,
+  // ←→ ou LB/RB trocam o perfil, B fecha. Enquanto aberto, o jogo recebe o controle parado.
+
+  var COMBOS = {
+    'view-menu': { b: [8, 9], nome: 'View + Menu' },
+    'l3-r3': { b: [10, 11], nome: 'L3 + R3' },
+    'lb-rb': { b: [4, 5], nome: 'LB + RB' }
+  };
+  var COMBO = COMBOS[CONFIG.combo] || COMBOS['view-menu'];
+  var ITEMS = 3; // 0 = correção, 1 = perfil, 2 = fechar
+
+  function setPerfil(p) {
+    if (PERFIS.indexOf(p) < 0) return;
+    if (p !== 'desligado') st.lastOn = p;
+    st.perfil = p;
+    savePerfil(p);
+    st.toastUntil = now() + 2500;
+    try { draw(true); } catch (e) { /* ignora */ }
+  }
+  function toggle() {
+    if (st.perfil === 'desligado') setPerfil(st.lastOn || (CONFIG.perfil !== 'desligado' ? CONFIG.perfil : 'auto'));
+    else { st.lastOn = st.perfil; setPerfil('desligado'); }
+  }
+  function step(dir) {
+    var list = PERFIS.filter(function (p) { return p !== 'desligado'; });
+    var base = st.perfil === 'desligado' ? (st.lastOn || 'auto') : st.perfil;
+    var i = list.indexOf(base);
+    var next = list[(i < 0 ? 0 : i + dir + list.length) % list.length];
+    if (st.perfil === 'desligado') st.lastOn = next; // troca o perfil sem religar a correção
+    else setPerfil(next);
+    try { draw(true); } catch (e) { /* ignora */ }
+  }
 
   function edge(gi, i, pressed) {
     var key = gi + ':' + i, was = !!st.prevBtn[key];
@@ -176,16 +209,22 @@
       var g = list[j];
       if (!g) continue;
       var p = function (i) { return bval(g.buttons[i]) > 0.5; };
-      if (p(8) && p(9)) comboNow = true;
+      if (COMBO.b.every(p)) comboNow = true;
       for (var b = 0; b < g.buttons.length; b++) if (p(b)) anyPressed = true;
       if (st.menu) {
+        var up = edge(j, 12, p(12)), down = edge(j, 13, p(13));
         var prev = edge(j, 4, p(4)) | edge(j, 14, p(14));
         var next = edge(j, 5, p(5)) | edge(j, 15, p(15));
         var ok = edge(j, 0, p(0)), cancel = edge(j, 1, p(1));
-        if (prev) st.sel = (st.sel + PERFIS.length - 1) % PERFIS.length;
-        if (next) st.sel = (st.sel + 1) % PERFIS.length;
-        if (ok) { setPerfil(PERFIS[st.sel]); closeMenu(); }
-        else if (cancel) closeMenu();
+        if (up) st.sel = Math.max(0, st.sel - 1);
+        if (down) st.sel = Math.min(ITEMS - 1, st.sel + 1);
+        if (prev) step(-1);
+        if (next) step(1);
+        if (ok) {
+          if (st.sel === 0) toggle();
+          else if (st.sel === 1) step(1);
+          else closeMenu();
+        } else if (cancel) closeMenu();
       }
     }
     if (!st.menu) {
@@ -199,123 +238,102 @@
 
   function openMenu() {
     st.menu = true; st.suppress = true; st.holdSince = null;
-    st.sel = Math.max(0, PERFIS.indexOf(st.perfil));
+    st.sel = 0;
     st.prevBtn = {};
     // Marca os botões já pressionados para não disparar ao abrir.
     try {
       var l = nativeGet.call(G.navigator);
       for (var j = 0; j < l.length; j++) if (l[j]) for (var b = 0; b < l[j].buttons.length; b++) st.prevBtn[j + ':' + b] = bval(l[j].buttons[b]) > 0.5;
     } catch (e) { /* ignora */ }
+    try { draw(true); } catch (e) { /* ignora */ }
   }
-  function closeMenu() { st.menu = false; st.toastUntil = now() + 3000; }
+  function closeMenu() {
+    st.menu = false;
+    st.toastUntil = now() + 2500;
+    try { draw(true); } catch (e) { /* ignora */ }
+  }
 
-  var box = null;
+  // ---------- desenho (mesmo visual do app: tema escuro, acento verde) ----------
+
+  var CSS =
+    '.boctv-p{position:fixed;top:24px;right:40px;z-index:2147483647;width:420px;box-sizing:border-box;' +
+    'background:rgba(14,17,22,.96);color:#f2f5f8;font:18px/1.35 Roboto,Arial,sans-serif;padding:20px 22px;' +
+    'border-radius:20px;border:2px solid rgba(76,217,100,.7);pointer-events:none;' +
+    'box-shadow:0 8px 32px rgba(0,0,0,.5);transition:opacity .2s,transform .2s cubic-bezier(.2,0,0,1)}' +
+    '.boctv-p.off{opacity:0;transform:translateY(-12px) scale(.96)}' +
+    '.boctv-p .h{display:flex;align-items:center;gap:10px;margin-bottom:12px}' +
+    '.boctv-p .h b{font-size:22px}.boctv-p .h span{color:#b4bec9;font-size:18px}' +
+    '.boctv-p .i{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;margin:8px 0;' +
+    'border-radius:16px;background:#181d25;border:2px solid #3a4452;transition:transform .18s cubic-bezier(.2,0,0,1),border-color .18s,box-shadow .18s}' +
+    '.boctv-p .i.f{border-color:#4cd964;background:#232a35;transform:scale(1.04);box-shadow:0 0 0 6px rgba(76,217,100,.18)}' +
+    '.boctv-p .t{font-size:20px;font-weight:600}.boctv-p .s{color:#b4bec9;font-size:18px}' +
+    '.boctv-p .sw{position:relative;width:60px;height:34px;border-radius:17px;background:#3a4452;transition:background .2s;flex:none}' +
+    '.boctv-p .sw i{position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#fff;' +
+    'transition:transform .25s cubic-bezier(.34,1.56,.64,1)}' +
+    '.boctv-p .sw.on{background:#4cd964}.boctv-p .sw.on i{transform:translateX(26px)}' +
+    '.boctv-p .st{font-weight:600;min-width:96px;text-align:right}.boctv-p .st.on{color:#4cd964}' +
+    '.boctv-p .bars{display:flex;gap:14px;margin-top:12px;color:#b4bec9}' +
+    '.boctv-p .bar{flex:1;height:12px;border-radius:6px;background:#181d25;overflow:hidden;margin-top:6px}' +
+    '.boctv-p .bar b{display:block;height:12px;background:#4cd964;transition:width .12s}' +
+    '.boctv-p .hint{color:#b4bec9;font-size:18px;margin-top:10px}' +
+    '.boctv-p.mini{width:auto;padding:10px 18px}.boctv-p.mini .m{display:none}' +
+    '@media (prefers-reduced-motion: reduce){.boctv-p,.boctv-p *{transition:none!important}}';
+
+  var ui = null;
+  function buildUi() {
+    var style = document.createElement('style');
+    style.textContent = CSS;
+    (document.head || document.documentElement).appendChild(style);
+    var p = document.createElement('div');
+    p.className = 'boctv-p off';
+    p.innerHTML =
+      '<div class="h"><b>Boc-tv</b><span class="app"></span></div>' +
+      '<div class="m">' +
+      '<div class="i" data-i="0"><div><div class="t">Correção</div><div class="s c-s"></div></div>' +
+      '<div class="st c-st"></div><div class="sw"><i></i></div></div>' +
+      '<div class="i" data-i="1"><div><div class="t">Perfil</div><div class="s">A troca</div></div>' +
+      '<div class="st p-n" style="min-width:0"></div></div>' +
+      '<div class="i" data-i="2"><div class="t">Fechar</div><div class="s">B também fecha</div></div>' +
+      '<div class="hint">↑↓ escolhe · A confirma</div>' +
+      '</div>' +
+      '<div class="mini-l"></div>' +
+      '<div class="bars"><div style="flex:1">L2 <span class="l2v"></span><div class="bar"><b class="l2"></b></div></div>' +
+      '<div style="flex:1">R2 <span class="r2v"></span><div class="bar"><b class="r2"></b></div></div></div>';
+    document.body.appendChild(p);
+    var q = function (sel) { return p.querySelector(sel); };
+    ui = {
+      p: p, app: q('.app'), cs: q('.c-s'), cst: q('.c-st'), sw: q('.sw'), pn: q('.p-n'), mini: q('.mini-l'),
+      items: p.querySelectorAll('.i'), l2: q('.l2'), r2: q('.r2'), l2v: q('.l2v'), r2v: q('.r2v')
+    };
+    ui.app.textContent = CONFIG.app || '';
+  }
+
   function draw(force) {
     if (typeof document === 'undefined' || !document.body) return;
     var t = now();
     if (!force && t - st.lastDraw < 100) return;
     st.lastDraw = t;
     var visible = st.menu || t < st.toastUntil;
-    if (!box) {
+    if (!ui) {
       if (!visible) return;
-      box = document.createElement('div');
-      box.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2147483647;background:rgba(16,24,38,.94);color:#e8eef4;' +
-        'font:15px/1.4 sans-serif;padding:12px 16px;border-radius:10px;border:2px solid #2e7dd7;min-width:280px;pointer-events:none';
-      document.body.appendChild(box);
+      buildUi();
     }
-    box.style.display = visible ? 'block' : 'none';
-    if (!visible) return;
-    var bar = function (v) { return '<span style="display:inline-block;width:120px;height:10px;background:#1c2635;border-radius:5px;vertical-align:middle">' +
-      '<span style="display:block;height:10px;width:' + Math.round(v * 120) + 'px;background:#ffb74d;border-radius:5px"></span></span> ' + v.toFixed(2); };
-    var html = '<b>Boc-tv</b> — correção L2/R2<br>';
-    if (st.menu) {
-      for (var i = 0; i < PERFIS.length; i++) {
-        var on = i === st.sel;
-        html += '<div style="padding:2px 6px;border-radius:4px;' + (on ? 'background:#2e7dd7' : '') + '">' +
-          (PERFIS[i] === st.perfil ? '● ' : '○ ') + NOMES[PERFIS[i]] + (PERFIS[i] === 'calibrado' && !CONFIG.calib ? ' (sem calibração)' : '') + '</div>';
-      }
-      html += '<div style="color:#9aa7b4;font-size:13px;margin-top:6px">LB/RB ou ←/→ escolhem · A confirma · B cancela</div>';
-    } else {
-      html += 'Perfil: ' + NOMES[st.perfil] + '<br>';
-    }
-    html += 'L2 ' + bar(st.lastL2) + '<br>R2 ' + bar(st.lastR2);
-    box.innerHTML = html;
-  }
-
-  // ---------- ponte com o app Boc-tv (mini launcher, via acessibilidade) ----------
-  // Controles invisíveis na página: o serviço de acessibilidade do Boc-tv lê o estado e "clica"
-  // neles. Assim o mini launcher liga/desliga a correção e troca o perfil sem rede.
-
-  function setPerfil(p) {
-    if (PERFIS.indexOf(p) < 0) return;
-    if (p !== 'desligado') st.lastOn = p;
-    st.perfil = p;
-    savePerfil(p);
-    st.toastUntil = now() + 2500;
-    syncBridge();
-    try { draw(true); } catch (e) { /* ignora */ }
-  }
-  function toggle() {
-    if (st.perfil === 'desligado') setPerfil(st.lastOn || (CONFIG.perfil !== 'desligado' ? CONFIG.perfil : 'auto'));
-    else { st.lastOn = st.perfil; setPerfil('desligado'); }
-  }
-  function step(dir) {
-    var list = PERFIS.filter(function (p) { return p !== 'desligado'; });
-    var i = list.indexOf(st.perfil);
-    setPerfil(list[(i < 0 ? 0 : i + dir + list.length) % list.length]);
-  }
-  function stateText() {
-    return 'boctv-estado perfil=' + st.perfil + ' ativo=' + (st.perfil === 'desligado' ? 0 : 1) + ' v=' + VERSION;
-  }
-
-  var bridge = null;
-  function syncBridge() {
-    if (!bridge) return;
-    var t = stateText();
-    bridge.status.setAttribute('aria-label', t);
-    bridge.status.textContent = t;
-  }
-  function ensureBridge() {
-    if (typeof document === 'undefined' || !document.body) return;
-    if (bridge && bridge.root.isConnected) {
-      // texto colocado pelo serviço (ACTION_SET_TEXT) = id do perfil
-      var v = (bridge.input.value || '').trim();
-      if (v) { bridge.input.value = ''; setPerfil(v); }
-      return;
-    }
-    var root = document.createElement('div');
-    root.setAttribute('data-boctv', '1');
-    // visualmente escondido, mas presente na árvore de acessibilidade (display:none sairia dela)
-    root.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;' +
-      'clip-path:inset(50%);white-space:nowrap;z-index:2147483646';
-    var status = document.createElement('div');
-    status.setAttribute('role', 'status');
-    root.appendChild(status);
-    var mk = function (label, fn) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.tabIndex = -1;
-      b.setAttribute('aria-label', label);
-      b.textContent = label;
-      b.addEventListener('click', function (e) { e.preventDefault(); fn(); });
-      root.appendChild(b);
-    };
-    mk('boctv-alternar', toggle);
-    mk('boctv-proximo', function () { step(1); });
-    mk('boctv-anterior', function () { step(-1); });
-    var input = document.createElement('input');
-    input.tabIndex = -1;
-    input.setAttribute('aria-label', 'boctv-perfil');
-    input.addEventListener('input', function () { var v = input.value.trim(); if (PERFIS.indexOf(v) >= 0) { input.value = ''; setPerfil(v); } });
-    root.appendChild(input);
-    document.body.appendChild(root);
-    bridge = { root: root, status: status, input: input };
-    syncBridge();
-  }
-  if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureBridge);
-    else ensureBridge();
-    setInterval(ensureBridge, 1500);
+    var on = st.perfil !== 'desligado';
+    var perfilNome = NOMES[on ? st.perfil : (st.lastOn || 'auto')] || '';
+    ui.p.classList.toggle('mini', !st.menu);
+    ui.p.classList.toggle('off', !visible);
+    ui.cs.textContent = on ? 'Corrigido' : 'Original';
+    ui.cst.textContent = on ? 'Ligada' : 'Desligada';
+    ui.cst.classList.toggle('on', on);
+    ui.sw.classList.toggle('on', on);
+    ui.pn.textContent = perfilNome;
+    ui.mini.textContent = on ? 'Perfil: ' + perfilNome : 'Correção desligada';
+    ui.mini.style.display = st.menu ? 'none' : 'block';
+    for (var i = 0; i < ui.items.length; i++) ui.items[i].classList.toggle('f', st.menu && i === st.sel);
+    ui.l2.style.width = Math.round(st.lastL2 * 100) + '%';
+    ui.r2.style.width = Math.round(st.lastR2 * 100) + '%';
+    ui.l2v.textContent = Math.round(st.lastL2 * 100) + '%';
+    ui.r2v.textContent = Math.round(st.lastR2 * 100) + '%';
   }
 
   // ---------- patch ----------
@@ -347,6 +365,8 @@
     setPerfil: function (p) { setPerfil(p); },
     toggle: toggle,
     nativeGetGamepads: nativeGet,
-    isMenuOpen: function () { return st.menu; }
+    isMenuOpen: function () { return st.menu; },
+    menuItem: function () { return st.sel; },
+    combo: COMBO.nome
   };
 })();

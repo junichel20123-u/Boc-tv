@@ -4,19 +4,15 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
-import android.view.KeyEvent
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
-import com.boctv.gamepadfix.MiniLauncherService
 import com.boctv.gamepadfix.ScriptBuilder
 import com.boctv.gamepadfix.Store
-import com.boctv.gamepadfix.ui.input.InputHub
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 
 @Immutable
 data class AppItem(
@@ -32,20 +28,14 @@ data class AppItem(
 @Immutable
 data class AppsUiState(
     val apps: List<AppItem> = emptyList(),
-    val hotkeyName: String? = null,
-    /** O botão escolhido também é um botão padrão (usado nos jogos). */
-    val hotkeyIsStandard: Boolean = false,
-    val assigning: Boolean = false,
-    val serviceOn: Boolean = false,
+    /** Combinação que abre o mini launcher dentro do jogo (ex.: "View + Menu"). */
+    val comboNome: String = "View + Menu",
 )
 
 /** Meus apps: só Better xCloud e TV Bro (a correção roda dentro deles, por script). */
 class AppsViewModel(private val app: Application) : AndroidViewModel(app) {
-    private val _state = MutableStateFlow(read(assigning = false))
+    private val _state = MutableStateFlow(read())
     val state: StateFlow<AppsUiState> = _state.asStateFlow()
-
-    private val _assigning = MutableStateFlow(false)
-    val assigning: StateFlow<Boolean> = _assigning.asStateFlow()
 
     private fun icon(d: Drawable): ImageBitmap {
         val size = 128
@@ -64,19 +54,13 @@ class AppsViewModel(private val app: Application) : AndroidViewModel(app) {
         return AppItem(alvo, name, pkg != null, ic, Store.correcaoLigada(alvo), Store.perfil(alvo))
     }
 
-    private fun read(assigning: Boolean): AppsUiState {
-        val hk = Store.hotkey
-        return AppsUiState(
-            apps = listOf(item(Store.XCLOUD, "Better xCloud"), item(Store.TVBRO, "TV Bro")),
-            hotkeyName = hk?.name,
-            hotkeyIsStandard = hk != null && InputHub.buttonFor(hk.keyCode) != null,
-            assigning = assigning,
-            serviceOn = MiniLauncherService.isEnabled(app),
-        )
-    }
+    private fun read(): AppsUiState = AppsUiState(
+        apps = listOf(item(Store.XCLOUD, "Better xCloud"), item(Store.TVBRO, "TV Bro")),
+        comboNome = Store.painelComboNome(),
+    )
 
     fun refresh() {
-        _state.value = read(_assigning.value)
+        _state.value = read()
     }
 
     fun toggle(alvo: String) {
@@ -92,21 +76,10 @@ class AppsViewModel(private val app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    fun startAssign() {
-        _assigning.value = true
+    /** Próxima combinação para abrir o mini launcher no jogo (vale ao colar o script de novo). */
+    fun cycleCombo() {
+        val ids = Store.COMBOS.map { it.first }
+        Store.painelCombo = ids[(ids.indexOf(Store.painelCombo) + 1).mod(ids.size)]
         refresh()
-    }
-
-    fun cancelAssign() {
-        _assigning.value = false
-        refresh()
-    }
-
-    /** Recebe o botão apertado no controle enquanto "Definir botão" está ativo. */
-    fun assign(e: KeyEvent) {
-        val name = InputHub.buttonFor(e.keyCode)?.label ?: InputHub.extraName(e)
-        Store.hotkey = Store.Hotkey(e.keyCode, e.scanCode, name)
-        _assigning.value = false
-        _state.update { read(assigning = false) }
     }
 }

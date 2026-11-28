@@ -12,8 +12,8 @@ android {
         applicationId = "com.boctv.gamepadfix"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "0.9.1"
+        versionCode = 11
+        versionName = "0.10.0"
     }
 
     // Chave fixa (de teste) versionada no repo: assim cada APK novo instala

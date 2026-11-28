@@ -1,11 +1,6 @@
 package com.boctv.gamepadfix.ui.apps
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -33,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
@@ -58,8 +52,7 @@ class AppsActions(
     val toggle: (alvo: String) -> Unit,
     val nextPerfil: (alvo: String) -> Unit,
     val install: (alvo: String) -> Unit,
-    val assignHotkey: () -> Unit,
-    val openAccessibility: () -> Unit,
+    val cycleCombo: () -> Unit,
 )
 
 /** Itens focáveis, na ordem (para lembrar o foco ao voltar). */
@@ -67,7 +60,7 @@ private const val ITEMS_PER_APP = 3
 
 @Composable
 fun AppsScreen(state: AppsUiState, focusedIndex: Int, onFocusIndex: (Int) -> Unit, actions: AppsActions) {
-    val total = state.apps.size * ITEMS_PER_APP + 2
+    val total = state.apps.size * ITEMS_PER_APP + 1
     val requesters = remember(total) { List(total) { FocusRequester() } }
     LaunchedEffect(Unit) { requesters[focusedIndex.coerceIn(0, total - 1)].requestFocusSafely() }
     Column(
@@ -86,7 +79,7 @@ fun AppsScreen(state: AppsUiState, focusedIndex: Int, onFocusIndex: (Int) -> Uni
         }
         Spacer(Modifier.height(BocSpace.L))
         val b = state.apps.size * ITEMS_PER_APP
-        LauncherRow(state, actions, requesters[b], requesters[b + 1]) { onFocusIndex(b + it) }
+        LauncherRow(state, actions, requesters[b]) { onFocusIndex(b + it) }
         Spacer(Modifier.weight(1f))
         NavHint("OK para mudar  ·  VOLTAR para o início")
     }
@@ -154,8 +147,9 @@ private fun PerfilPill(app: AppItem, onNext: () -> Unit, modifier: Modifier, onF
     }
 }
 
+/** Mini launcher: painel que o script abre dentro do jogo; aqui só se escolhe a combinação. */
 @Composable
-private fun LauncherRow(state: AppsUiState, actions: AppsActions, r0: FocusRequester, r1: FocusRequester, onFocus: (Int) -> Unit) {
+private fun LauncherRow(state: AppsUiState, actions: AppsActions, r0: FocusRequester, onFocus: (Int) -> Unit) {
     val motion = LocalMotion.current
     Row(
         Modifier
@@ -170,33 +164,19 @@ private fun LauncherRow(state: AppsUiState, actions: AppsActions, r0: FocusReque
             Icon(BocIcons.Gamepad, contentDescription = null, tint = BocColors.Accent, modifier = Modifier.size(40.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text("Mini launcher", style = BocType.CardTitle)
-            AnimatedContent(targetState = state.assigning, label = "hk",
-                transitionSpec = { fadeIn(motion.tween(BocDurations.FAST)) togetherWith fadeOut(motion.tween(BocDurations.FAST)) }) { a ->
-                if (a) {
-                    val pulse = if (motion.ambient) {
-                        rememberInfiniteTransition(label = "p").animateFloat(0.45f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a").value
-                    } else 1f
-                    Text("Aperte agora o botão do controle…", style = BocType.Label.copy(color = BocColors.Accent), modifier = Modifier.graphicsLayer { alpha = pulse })
-                } else {
-                    Text(
-                        when {
-                            state.hotkeyName == null -> "Escolha um botão extra para abrir o painel no Better xCloud e no TV Bro."
-                            state.hotkeyIsStandard -> "Botão: ${state.hotkeyName} (atenção: também é usado nos jogos)"
-                            else -> "Botão: ${state.hotkeyName} · abre o painel por cima do app"
-                        },
-                        style = BocType.Caption.copy(color = if (state.hotkeyIsStandard) BocColors.Warning else BocColors.TextMuted),
-                    )
-                }
+            Text("Mini launcher no jogo", style = BocType.CardTitle)
+            AnimatedContent(
+                targetState = state.comboNome, label = "combo",
+                transitionSpec = { fadeIn(motion.tween(BocDurations.SCREEN)) togetherWith fadeOut(motion.tween(BocDurations.FAST)) },
+            ) { c ->
+                Text(
+                    "Segure $c por 1,5 s no Better xCloud ou no TV Bro. Depois de trocar, cole o script de novo.",
+                    style = BocType.Caption,
+                )
             }
         }
-        ActionChip(BocIcons.Gamepad, if (state.hotkeyName == null) "Definir botão" else "Trocar botão", onClick = actions.assignHotkey,
+        ActionChip(BocIcons.Gamepad, "Trocar combinação", onClick = actions.cycleCombo,
             onFocused = { onFocus(0) }, modifier = Modifier.focusRequester(r0))
-        ActionChip(
-            if (state.serviceOn) BocIcons.Check else BocIcons.Warning,
-            if (state.serviceOn) "Serviço ativo" else "Ativar serviço",
-            onClick = actions.openAccessibility, onFocused = { onFocus(1) }, modifier = Modifier.focusRequester(r1),
-        )
     }
 }
 
@@ -216,10 +196,9 @@ internal val FAKE_APPS = AppsUiState(
         AppItem("xcloud", "Better xCloud", installed = true, on = true, perfilId = "z-rz-menos1"),
         AppItem("tvbro", "TV Bro", installed = true, on = false, perfilId = "auto"),
     ),
-    hotkeyName = "BUTTON_C",
-    serviceOn = true,
+    comboNome = "View + Menu",
 )
 
 @Preview(widthDp = 960, heightDp = 540)
 @Composable
-private fun AppsPreview() = BocTheme { AppsScreen(FAKE_APPS, 0, {}, AppsActions({}, {}, {}, {}, {})) }
+private fun AppsPreview() = BocTheme { AppsScreen(FAKE_APPS, 0, {}, AppsActions({}, {}, {}, {})) }

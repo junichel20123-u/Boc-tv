@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Boc-tv Controle</string>
-    <string name="a11y_label">Boc-tv: mini launcher do controle</string>
-    <string name="a11y_description">Abre o mini launcher do Boc-tv quando você aperta o botão escolhido do controle, só no Better xCloud e no TV Bro. Serve para ligar ou desligar a correção de L2/R2 e trocar o perfil sem sair do app. Não lê nem guarda o que você digita.</string>
 </resources>
