@@ -67,8 +67,7 @@ fun BocApp(
     wizardActions: WizardActions = WizardActions({}, {}, {}, {}),
     onWizardLeave: () -> Unit = {},
     apps: AppsUiState = AppsUiState(),
-    appsActions: AppsActions = AppsActions({}, {}, {}, {}, {}),
-    onAppsLeave: () -> Unit = {},
+    appsActions: AppsActions = AppsActions({}, {}, {}, {}),
     profiles: ProfilesUiState = ProfilesUiState(),
     profilesActions: ProfilesActions = NOOP_PROFILES,
 ) {
@@ -100,10 +99,7 @@ fun BocApp(
                         DisposableEffect(Unit) { onDispose(onWizardLeave) }
                         WizardScreen(wizard, wizardActions)
                     }
-                    Dest.Apps -> {
-                        DisposableEffect(Unit) { onDispose(onAppsLeave) }
-                        AppsScreen(apps, focus, setFocus, appsActions)
-                    }
+                    Dest.Apps -> AppsScreen(apps, focus, setFocus, appsActions)
                     Dest.Profiles -> {
                         DisposableEffect(Unit) { onDispose(profilesActions.cancel) }
                         ProfilesScreen(profiles, focus, setFocus, profilesActions)

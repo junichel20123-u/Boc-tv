@@ -52,19 +52,14 @@ object Store {
     fun setCorrecaoLigada(alvo: String, on: Boolean) =
         prefs.edit().putBoolean("ligada.${alvoValido(alvo)}", on).apply()
 
-    /** Botão do controle que abre o mini launcher (keyCode + scanCode), ou null. */
-    data class Hotkey(val keyCode: Int, val scanCode: Int, val name: String)
+    /** Combinação que abre o mini launcher dentro do jogo (vai para o script como CONFIG.combo). */
+    val COMBOS = listOf("view-menu" to "View + Menu", "l3-r3" to "L3 + R3", "lb-rb" to "LB + RB")
 
-    var hotkey: Hotkey?
-        get() = if (!prefs.contains("hotkey.code")) null else Hotkey(
-            prefs.getInt("hotkey.code", 0), prefs.getInt("hotkey.scan", 0), prefs.getString("hotkey.name", "") ?: "",
-        )
-        set(v) {
-            prefs.edit().apply {
-                if (v == null) { remove("hotkey.code"); remove("hotkey.scan"); remove("hotkey.name") }
-                else { putInt("hotkey.code", v.keyCode); putInt("hotkey.scan", v.scanCode); putString("hotkey.name", v.name) }
-            }.apply()
-        }
+    var painelCombo: String
+        get() = prefs.getString("painel.combo", "view-menu")?.takeIf { c -> COMBOS.any { it.first == c } } ?: "view-menu"
+        set(v) = prefs.edit().putString("painel.combo", v).apply()
+
+    fun painelComboNome() = COMBOS.first { it.first == painelCombo }.second
 
     /** Nome do botão que cada pá traseira envia (identificado no Testar controle), ou null. */
     var paddleLeft: String?
@@ -73,13 +68,6 @@ object Store {
     var paddleRight: String?
         get() = prefs.getString("pa.direita", null)
         set(v) = prefs.edit().putString("pa.direita", v).apply()
-
-    /** O botão apertado é o do mini launcher? (teclas sem código conhecido comparam pelo scanCode) */
-    fun isHotkey(keyCode: Int, scanCode: Int): Boolean {
-        val h = hotkey ?: return false
-        return if (h.keyCode == android.view.KeyEvent.KEYCODE_UNKNOWN) h.scanCode == scanCode && scanCode != 0
-        else h.keyCode == keyCode
-    }
 
     private val calibFile get() = File(dir, "calibracao.json")
 

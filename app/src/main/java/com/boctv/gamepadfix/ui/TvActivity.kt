@@ -13,7 +13,6 @@ import com.boctv.gamepadfix.ui.apps.AppsActions
 import com.boctv.gamepadfix.ui.apps.AppsViewModel
 import com.boctv.gamepadfix.ui.profiles.ProfilesActions
 import com.boctv.gamepadfix.ui.profiles.ProfilesViewModel
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -86,14 +85,7 @@ class TvActivity : ComponentActivity() {
                 homeVm.refresh()
             },
             install = { startActivity(FixActivity.intent(this, it)) },
-            assignHotkey = appsVm::startAssign,
-            openAccessibility = {
-                try {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                } catch (_: Exception) {
-                    startActivity(Intent(Settings.ACTION_SETTINGS))
-                }
-            },
+            cycleCombo = appsVm::cycleCombo,
         )
         val refreshAll = {
             homeVm.refresh()
@@ -122,7 +114,7 @@ class TvActivity : ComponentActivity() {
                 val profiles by profilesVm.state.collectAsStateWithLifecycle()
                 BocApp(
                     nav, home, settings, actions, test, wizard, wizardActions, onWizardLeave = wizardVm::cancel,
-                    apps = apps, appsActions = appsActions, onAppsLeave = appsVm::cancelAssign,
+                    apps = apps, appsActions = appsActions,
                     profiles = profiles, profilesActions = profilesActions,
                 )
             }
@@ -156,13 +148,6 @@ class TvActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         InputHub.onKey(event)
-        // "Definir botão" do mini launcher: o próximo botão do controle vira o atalho
-        if (appsVm.assigning.value && InputHub.isFromPad(event) && event.keyCode != KeyEvent.KEYCODE_BACK &&
-            event.keyCode !in setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)
-        ) {
-            if (event.action == KeyEvent.ACTION_UP) appsVm.assign(event)
-            return true
-        }
         if (capturing && InputHub.isFromPad(event)) {
             when (event.keyCode) {
                 // volume continua funcionando

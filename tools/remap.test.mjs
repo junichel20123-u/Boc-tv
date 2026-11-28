@@ -126,26 +126,62 @@ test('patch fica no protótipo e encadeia com reatribuição na instância (Bett
   assert.ok(e.ctx.__bocTvRemap);
 });
 
-test('overlay: View+Menu 1,5 s abre menu, RB troca, A confirma e salva; jogo recebe neutro', () => {
-  let p = pad({ axes: [0.5, 0, 0, 0, -1, -1], pressed: [8, 9] });
+test('mini launcher na página: View+Menu 1,5 s abre; RB troca perfil; ↓↓ + A fecha; jogo recebe neutro', () => {
+  const ax = [0.5, 0, 0, 0, -1, -1];
+  let p = pad({ axes: ax, pressed: [8, 9] });
   const e = env({ perfil: 'auto' }, () => [p]);
   e.get();
   e.advance(1600);
   let g = e.get()[0];
-  assert.equal(e.ctx.__bocTvRemap.isMenuOpen(), true);
-  assert.equal(g.buttons[8].pressed, false, 'neutro enquanto o menu está aberto');
+  const api = e.ctx.__bocTvRemap;
+  assert.equal(api.isMenuOpen(), true);
+  assert.equal(api.combo, 'View + Menu');
+  assert.equal(api.menuItem(), 0, 'abre focado em Correção');
+  assert.equal(g.buttons[8].pressed, false, 'neutro enquanto o painel está aberto');
   assert.equal(g.axes[0], 0);
-  p = pad({ axes: [0.5, 0, 0, 0, -1, -1] }); e.get();
-  p = pad({ axes: [0.5, 0, 0, 0, -1, -1], pressed: [5] }); e.get();   // RB → próximo (padrao)
-  p = pad({ axes: [0.5, 0, 0, 0, -1, -1] }); e.get();
-  p = pad({ axes: [0.5, 0, 0, 0, -1, -1], pressed: [0] }); g = e.get()[0]; // A confirma
-  assert.equal(e.ctx.__bocTvRemap.isMenuOpen(), false);
-  assert.equal(e.ctx.__bocTvRemap.getPerfil(), 'padrao');
-  assert.equal(g.buttons[0].pressed, false, 'A do menu não vaza para o jogo');
-  p = pad({ axes: [0.5, 0, 0, 0, -1, -1] });
+  p = pad({ axes: ax }); e.get();
+  p = pad({ axes: ax, pressed: [5] }); e.get();          // RB → próximo perfil
+  assert.equal(api.getPerfil(), 'padrao');
+  p = pad({ axes: ax }); e.get();
+  p = pad({ axes: ax, pressed: [13] }); e.get();         // ↓ Perfil
+  p = pad({ axes: ax }); e.get();
+  p = pad({ axes: ax, pressed: [13] }); e.get();         // ↓ Fechar
+  assert.equal(api.menuItem(), 2);
+  p = pad({ axes: ax }); e.get();
+  p = pad({ axes: ax, pressed: [0] }); g = e.get()[0];   // A em Fechar
+  assert.equal(api.isMenuOpen(), false);
+  assert.equal(g.buttons[0].pressed, false, 'o A do painel não vaza para o jogo');
+  p = pad({ axes: ax });
   g = e.get()[0];
   assert.equal(g.axes[0], 0.5, 'volta ao normal depois de soltar');
   assert.equal(JSON.parse(e.storage['boctv.perfil']).p, 'padrao');
+});
+
+test('mini launcher na página: A em Correção desliga e religa no mesmo perfil', () => {
+  let p = pad({ pressed: [8, 9] });
+  const e = env({ perfil: 'z-rz-menos1' }, () => [p]);
+  e.get(); e.advance(1600); e.get();
+  const api = e.ctx.__bocTvRemap;
+  p = pad(); e.get();
+  p = pad({ pressed: [0] }); e.get();
+  assert.equal(api.getPerfil(), 'desligado');
+  p = pad(); e.get();
+  p = pad({ pressed: [5] }); e.get();                    // trocar perfil com a correção desligada não religa
+  assert.equal(api.getPerfil(), 'desligado');
+  p = pad(); e.get();
+  p = pad({ pressed: [0] }); e.get();
+  assert.equal(api.getPerfil(), 'z-rz-0a1', 'religa no perfil escolhido');
+});
+
+test('mini launcher na página: combinação configurável (L3 + R3)', () => {
+  let p = pad({ pressed: [8, 9] });
+  const e = env({ perfil: 'auto', combo: 'l3-r3' }, () => [p]);
+  e.get(); e.advance(1600); e.get();
+  assert.equal(e.ctx.__bocTvRemap.isMenuOpen(), false, 'View + Menu não abre');
+  p = pad({ pressed: [10, 11] });
+  e.get(); e.advance(1600); e.get();
+  assert.equal(e.ctx.__bocTvRemap.isMenuOpen(), true);
+  assert.equal(e.ctx.__bocTvRemap.combo, 'L3 + R3');
 });
 
 test('perfil salvo só vale enquanto o perfil inicial do script não muda', () => {
