@@ -66,6 +66,14 @@ object Store {
             }.apply()
         }
 
+    /** Nome do botão que cada pá traseira envia (identificado no Testar controle), ou null. */
+    var paddleLeft: String?
+        get() = prefs.getString("pa.esquerda", null)
+        set(v) = prefs.edit().putString("pa.esquerda", v).apply()
+    var paddleRight: String?
+        get() = prefs.getString("pa.direita", null)
+        set(v) = prefs.edit().putString("pa.direita", v).apply()
+
     /** O botão apertado é o do mini launcher? (teclas sem código conhecido comparam pelo scanCode) */
     fun isHotkey(keyCode: Int, scanCode: Int): Boolean {
         val h = hotkey ?: return false

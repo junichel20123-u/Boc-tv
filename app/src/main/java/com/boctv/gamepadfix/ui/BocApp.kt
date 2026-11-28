@@ -39,6 +39,8 @@ import com.boctv.gamepadfix.ui.theme.LocalMotion
 class AppActions(
     val legacy: (Dest) -> List<LegacyAction>,
     val setReducedMotion: (Boolean) -> Unit,
+    val learnPaddles: () -> Unit = {},
+    val cancelLearn: () -> Unit = {},
     val openAdvanced: () -> Unit,
 )
 
@@ -77,7 +79,10 @@ fun BocApp(
                 val setFocus: (Int) -> Unit = { nav.setFocus(dest, it) }
                 when (dest) {
                     Dest.Home -> HomeScreen(home, focus, setFocus, onOpen = nav::go)
-                    Dest.Test -> TestScreen(test, focus, setFocus, onFix = { nav.go(Dest.Wizard) })
+                    Dest.Test -> {
+                        DisposableEffect(Unit) { onDispose(actions.cancelLearn) }
+                        TestScreen(test, focus, setFocus, onFix = { nav.go(Dest.Wizard) }, onLearn = actions.learnPaddles, onCancelLearn = actions.cancelLearn)
+                    }
                     Dest.Wizard -> {
                         DisposableEffect(Unit) { onDispose(onWizardLeave) }
                         WizardScreen(wizard, wizardActions)

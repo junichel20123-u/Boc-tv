@@ -1,6 +1,12 @@
 package com.boctv.gamepadfix.ui.test
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.activity.compose.BackHandler
+import com.boctv.gamepadfix.ui.components.ConfirmCheck
+import kotlinx.coroutines.delay
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -65,11 +71,25 @@ fun TestScreen(
     onFocusIndex: (Int) -> Unit,
     onFix: () -> Unit,
     initialDetails: Boolean = false,
+    onLearn: () -> Unit = {},
+    onCancelLearn: () -> Unit = {},
+    initialBack: Boolean = false,
 ) {
     val motion = LocalMotion.current
     var details by remember { mutableStateOf(initialDetails) }
-    val requesters = remember { List(2) { FocusRequester() } }
-    LaunchedEffect(Unit) { requesters[focusedIndex.coerceIn(0, 1)].requestFocusSafely() }
+    var manualBack by remember { mutableStateOf(initialBack) }
+    val requesters = remember { List(4) { FocusRequester() } }
+    LaunchedEffect(Unit) { requesters[focusedIndex.coerceIn(0, 3)].requestFocusSafely() }
+
+    // Botão extra apertado: mostra a traseira (e mantém 1,5 s depois de soltar)
+    var extraRecent by remember { mutableStateOf(false) }
+    val extraDown = state.extrasPressed.isNotEmpty() || state.leftPaddleDown || state.rightPaddleDown
+    LaunchedEffect(extraDown) {
+        if (extraDown) extraRecent = true else { delay(1500); extraRecent = false }
+    }
+    val showBack = manualBack || state.learning in 1..3 || extraRecent
+    // VOLTAR durante "Identificar pás" cancela a identificação, sem sair da tela
+    BackHandler(enabled = state.learning in 1..2) { onCancelLearn() }
 
     Column(
         Modifier
@@ -97,8 +117,9 @@ fun TestScreen(
                     .padding(horizontal = BocSpace.L),
                 contentAlignment = Alignment.Center,
             ) {
-                GamepadCanvas(state, Modifier.fillMaxSize(), dimmed = !state.connected)
+                FlipView(showBack, state)
                 if (!state.connected) EmptyState()
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { LearnBanner(state.learning, state) }
                 DetailsOverlay(details, state)
             }
             TriggerBar("Gatilho R2", state.r2, state.r2Analog, state.connected)
@@ -107,10 +128,10 @@ fun TestScreen(
         PressedLine(state.pressed, state.extrasPressed)
         ExtrasLine(state.extrasSeen, state.extrasPressed)
         Spacer(Modifier.height(BocSpace.M))
-        Row(horizontalArrangement = Arrangement.spacedBy(BocSpace.L), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(BocSpace.M), verticalAlignment = Alignment.CenterVertically) {
             ActionChip(
                 icon = BocIcons.Code,
-                text = if (details) "Esconder detalhes avançados" else "Detalhes avançados",
+                text = if (details) "Esconder detalhes" else "Detalhes",
                 onClick = { details = !details },
                 onFocused = { onFocusIndex(0) },
                 modifier = Modifier.focusRequester(requesters[0]),
@@ -121,6 +142,23 @@ fun TestScreen(
                 onClick = onFix,
                 onFocused = { onFocusIndex(1) },
                 modifier = Modifier.focusRequester(requesters[1]),
+            )
+            ActionChip(
+                icon = BocIcons.Back,
+                text = if (showBack) "Ver frente" else "Ver trás",
+                onClick = { manualBack = !showBack },
+                onFocused = { onFocusIndex(2) },
+                modifier = Modifier.focusRequester(requesters[2]),
+            )
+            ActionChip(
+                icon = BocIcons.Gamepad,
+                text = if (state.paddleLeft == null) "Identificar pás" else "Identificar de novo",
+                onClick = {
+                    manualBack = true
+                    onLearn()
+                },
+                onFocused = { onFocusIndex(3) },
+                modifier = Modifier.focusRequester(requesters[3]),
             )
         }
         Spacer(Modifier.height(BocSpace.S))
@@ -213,6 +251,94 @@ private fun EmptyState() {
         Spacer(Modifier.height(BocSpace.S))
         Text("Ligue ou pareie o controle", style = BocType.CardTitle)
         Text("Ele aparece aqui sozinho quando for detectado.", style = BocType.Caption)
+    }
+}
+
+/**
+ * Frente ↔ traseira com giro 3D (rotationY). Na metade do giro troca o desenho;
+ * no modo reduzido vira um fade simples.
+ */
+@Composable
+private fun FlipView(back: Boolean, state: TestUiState) {
+    val motion = LocalMotion.current
+    if (motion.reduced || motion.off) {
+        AnimatedContent(
+            targetState = back,
+            transitionSpec = { fadeIn(motion.tween(BocDurations.FAST)) togetherWith fadeOut(motion.tween(BocDurations.FAST)) },
+            label = "flip",
+        ) { b -> FaceOrBack(b, state) }
+        return
+    }
+    val rot by animateFloatAsState(if (back) 180f else 0f, motion.tween(BocDurations.SLOW + 120), label = "rot")
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                rotationY = rot
+                cameraDistance = 14f * density
+            },
+    ) {
+        if (rot <= 90f) FaceOrBack(false, state)
+        else Box(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }) { FaceOrBack(true, state) }
+    }
+}
+
+@Composable
+private fun FaceOrBack(back: Boolean, state: TestUiState) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (back) GamepadBackCanvas(state, Modifier.fillMaxSize(), dimmed = !state.connected)
+            else GamepadCanvas(state, Modifier.fillMaxSize(), dimmed = !state.connected)
+        }
+        Text(
+            if (back) "Traseira, como você segura  ·  L4: ${state.paddleLeft ?: "?"}  ·  R4: ${state.paddleRight ?: "?"}"
+            else "Frente",
+            style = BocType.Caption,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Passo a passo de "Identificar pás", por cima do desenho. */
+@Composable
+private fun LearnBanner(step: Int, state: TestUiState) {
+    val motion = LocalMotion.current
+    AnimatedVisibility(
+        visible = step in 1..3,
+        enter = fadeIn(motion.tween(BocDurations.SCREEN)) + slideInVertically(motion.tween(BocDurations.SCREEN)) { -it / 2 },
+        exit = fadeOut(motion.tween(BocDurations.FAST)),
+    ) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(BocSpace.ChipRadius))
+                .background(BocColors.Background.copy(alpha = 0.92f))
+                .border(2.dp, BocColors.Accent, RoundedCornerShape(BocSpace.ChipRadius))
+                .padding(horizontal = BocSpace.L, vertical = BocSpace.S + 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = { (fadeIn(motion.tween(BocDurations.SCREEN)) + slideInHorizontally(motion.spring()) { it / 4 }) togetherWith fadeOut(motion.tween(BocDurations.FAST)) },
+                label = "learn",
+            ) { s ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    when (s) {
+                        1 -> Text("1/2  Aperte a pá traseira ESQUERDA (L4)", style = BocType.Label)
+                        2 -> {
+                            ConfirmCheck(key = "l4", size = 28.dp)
+                            Spacer(Modifier.width(BocSpace.S))
+                            Text("L4 = ${state.paddleLeft}.  2/2  Agora a pá DIREITA (R4)", style = BocType.Label)
+                        }
+                        else -> {
+                            ConfirmCheck(key = "r4", size = 28.dp)
+                            Spacer(Modifier.width(BocSpace.S))
+                            Text("Pronto! L4 = ${state.paddleLeft}  ·  R4 = ${state.paddleRight}", style = BocType.Label.copy(color = BocColors.Accent))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

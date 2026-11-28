@@ -61,6 +61,8 @@ class TvActivity : ComponentActivity() {
                 refreshUi()
             },
             openAdvanced = { startActivity(Intent(this, MainActivity::class.java)) },
+            learnPaddles = testVm::startLearning,
+            cancelLearn = testVm::cancelLearning,
         )
         val wizardActions = WizardActions(
             start = wizardVm::start,

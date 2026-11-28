@@ -361,4 +361,56 @@ class ScreenshotTest {
             0, {}, {},
         )
     }
+
+    // ---------- traseira do controle ----------
+
+    private val paddles = idle.copy(paddleLeft = "BUTTON_C", paddleRight = "BUTTON_Z", extrasSeen = listOf("BUTTON_C", "BUTTON_Z"))
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun testar_traseira_apertando_1080p() = shot("18-testar-traseira-apertando-1080p") {
+        TestScreen(
+            paddles.copy(extrasPressed = setOf("BUTTON_C"), pressed = setOf(PadButton.LB), l2 = 0.7f),
+            2, {}, {}, initialBack = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
+    fun testar_traseira_720p() = shot("19-testar-traseira-720p") { TestScreen(paddles, 2, {}, {}, initialBack = true) }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun testar_identificando_pas_1080p() = shot("19b-testar-identificando-pas-1080p") {
+        TestScreen(idle.copy(paddleLeft = "BUTTON_C", learning = 2), 3, {}, {}, initialBack = true)
+    }
+
+    /** Quadros do giro frente → traseira provocado por uma pá apertada. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-mdpi")
+    fun testar_giro_quadros() {
+        val frames = File(System.getProperty("user.dir"), "build/flipframes").apply { deleteRecursively(); mkdirs() }
+        var st by mutableStateOf(paddles)
+        compose.setContent {
+            val input = LocalInputModeManager.current
+            LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
+            BocTheme { TestScreen(st, 2, {}, {}) }
+        }
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        var n = 0
+        fun capture(count: Int) = repeat(count) {
+            compose.mainClock.advanceTimeBy(33)
+            compose.onRoot().captureRoboImage(File(frames, "f%03d.png".format(n++)).path)
+        }
+        capture(4)
+        st = paddles.copy(extrasPressed = setOf("BUTTON_C"))
+        capture(22)
+        st = paddles.copy(extrasPressed = setOf("BUTTON_Z"), r2 = 1f)
+        capture(14)
+        st = paddles
+        capture(70)
+    }
 }

@@ -178,3 +178,86 @@ private fun DrawScope.drawCentered(t: TextLayoutResult, center: Offset, color: C
 }
 
 private fun lerpColor(a: Color, b: Color, t: Float): Color = androidx.compose.ui.graphics.lerp(a, b, t.coerceIn(0f, 1f))
+
+/**
+ * Traseira do controle, do jeito que você segura (pá esquerda à esquerda):
+ * gatilhos L2/R2 enchem conforme o aperto, LB/RB acendem e as pás L4/R4 acendem
+ * quando o botão identificado para elas é apertado.
+ */
+@Composable
+fun GamepadBackCanvas(state: TestUiState, modifier: Modifier = Modifier, dimmed: Boolean = false) {
+    val motion = LocalMotion.current
+    val l2 by animateFloatAsState(state.l2, motion.spring(), label = "bl2")
+    val r2 by animateFloatAsState(state.r2, motion.spring(), label = "br2")
+    val lb by animateFloatAsState(if (PadButton.LB in state.pressed) 1f else 0f, motion.tween(BocDurations.FAST), label = "blb")
+    val rb by animateFloatAsState(if (PadButton.RB in state.pressed) 1f else 0f, motion.tween(BocDurations.FAST), label = "brb")
+    val pl by animateFloatAsState(if (state.leftPaddleDown) 1f else 0f, motion.tween(BocDurations.FAST), label = "bpl")
+    val pr by animateFloatAsState(if (state.rightPaddleDown) 1f else 0f, motion.tween(BocDurations.FAST), label = "bpr")
+    val measurer = rememberTextMeasurer()
+    val big = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    val small = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    val texts = remember(measurer) {
+        mapOf(
+            "L2" to measurer.measure("L2", big), "R2" to measurer.measure("R2", big),
+            "LB" to measurer.measure("LB", small), "RB" to measurer.measure("RB", small),
+            "L4" to measurer.measure("L4", big), "R4" to measurer.measure("R4", big),
+            "tras" to measurer.measure("TRASEIRA", small),
+        )
+    }
+
+    Canvas(modifier) {
+        val s = minOf(size.width / W, size.height / H)
+        val ox = (size.width - W * s) / 2
+        val oy = (size.height - H * s) / 2
+        fun p(x: Float, y: Float) = Offset(ox + x * s, oy + y * s)
+        fun d(v: Float) = v * s
+        val alpha = if (dimmed) 0.35f else 1f
+
+        // gatilhos (em cima, atrás de tudo): enchem de baixo para cima
+        for ((label, x, v) in listOf(Triple("L2", 70f, l2), Triple("R2", 262f, r2))) {
+            val top = p(x, 0f)
+            val sz = Size(d(68f), d(34f))
+            drawRoundRect(BocColors.Surface.copy(alpha = alpha), top, sz, CornerRadius(d(16f)))
+            if (v > 0.01f) {
+                val h = sz.height * v
+                drawRoundRect(BocColors.Accent.copy(alpha = alpha), Offset(top.x, top.y + sz.height - h), Size(sz.width, h), CornerRadius(d(16f)))
+            }
+            drawRoundRect((if (v >= 0.98f) BocColors.Accent else BocColors.Outline).copy(alpha = alpha), top, sz, CornerRadius(d(16f)), style = Stroke(d(if (v >= 0.98f) 2.5f else 1.5f)))
+            drawCentered(texts.getValue(label), p(x + 34f, 17f), if (v > 0.5f) BocColors.OnAccent else BocColors.Text)
+        }
+        // ombros LB/RB
+        for ((label, x, k) in listOf(Triple("LB", 62f, lb), Triple("RB", 258f, rb))) {
+            drawRoundRect(lerpColor(BocColors.SurfaceHigh, BocColors.Accent, k).copy(alpha = alpha), p(x, 38f), Size(d(80f), d(22f)), CornerRadius(d(10f)))
+            drawRoundRect(BocColors.Outline.copy(alpha = alpha), p(x, 38f), Size(d(80f), d(22f)), CornerRadius(d(10f)), style = Stroke(d(1.5f)))
+            drawCentered(texts.getValue(label), p(x + 40f, 49f), if (k > 0.5f) BocColors.OnAccent else BocColors.TextMuted)
+        }
+        // corpo (mesmo contorno da frente)
+        val body = Path().apply { addRoundRect(RoundRect(Rect(p(52f, 54f), p(348f, 206f)), CornerRadius(d(62f)))) }
+        val grips = Path().apply {
+            addOval(Rect(center = p(98f, 192f), radius = d(52f)))
+            addOval(Rect(center = p(302f, 192f), radius = d(52f)))
+        }
+        val shape = Path().apply { op(body, grips, PathOperation.Union) }
+        drawPath(shape, BocColors.Surface.copy(alpha = alpha))
+        drawPath(shape, BocColors.Outline.copy(alpha = alpha), style = Stroke(d(2f)))
+        // tampa central (detalhe da traseira)
+        drawRoundRect(BocColors.SurfaceHigh.copy(alpha = alpha), p(158f, 98f), Size(d(84f), d(54f)), CornerRadius(d(14f)))
+        drawCentered(texts.getValue("tras"), p(200f, 125f), BocColors.TextMuted.copy(alpha = alpha))
+        // pás traseiras nas alças
+        for ((label, x, k, known) in listOf(
+            Quad("L4", 84f, pl, state.paddleLeft != null),
+            Quad("R4", 276f, pr, state.paddleRight != null),
+        )) {
+            val top = p(x, 150f - 6f * k)
+            val sz = Size(d(40f), d(62f))
+            drawRoundRect(lerpColor(BocColors.SurfaceHigh, BocColors.Accent, k).copy(alpha = alpha), top, sz, CornerRadius(d(16f)))
+            drawRoundRect(
+                (if (known) lerpColor(BocColors.Outline, BocColors.Accent, k) else BocColors.Warning.copy(alpha = 0.7f)).copy(alpha = alpha),
+                top, sz, CornerRadius(d(16f)), style = Stroke(d(if (k > 0.5f) 3f else 1.5f)),
+            )
+            drawCentered(texts.getValue(label), p(x + 20f, 181f - 6f * k), if (k > 0.5f) BocColors.OnAccent else BocColors.Text)
+        }
+    }
+}
+
+private data class Quad(val label: String, val x: Float, val k: Float, val known: Boolean)

@@ -129,7 +129,7 @@ A versão anterior do app continua acessível em **Configurar → Ferramentas av
 
 ## Botões extras e mini launcher
 
-**Botões extras** (pás traseiras L4/R4, C/Z, captura…): o Testar controle mostra cada um acendendo ao vivo. O Chromium/WebView **descarta** esses botões em controles que ele não conhece, então o Better xCloud e o TV Bro nunca os recebem. Para usar uma pá como outro botão em qualquer app, mapeie no app oficial **8BitDo Ultimate Software**, que grava no próprio controle.
+**Botões extras** (pás traseiras L4/R4, C/Z, captura…): o Testar controle mostra cada um acendendo ao vivo, e o desenho tem **frente e traseira**. A traseira mostra gatilhos L2/R2 enchendo, LB/RB e as pás L4/R4, do jeito que você segura o controle. A vista vira sozinha (giro 3D, ou fade no modo reduzido) quando um botão extra é apertado, ou pelo botão **Ver trás/Ver frente**. **Identificar pás** pede para apertar a pá esquerda e depois a direita, e guarda qual botão cada uma envia. O Chromium/WebView **descarta** esses botões em controles que ele não conhece, então o Better xCloud e o TV Bro nunca os recebem. Para usar uma pá como outro botão em qualquer app, mapeie no app oficial **8BitDo Ultimate Software**, que grava no próprio controle.
 
 **Mini launcher:** escolha um botão (de preferência um extra) em **Meus apps → Definir botão**. Dentro do Better xCloud ou do TV Bro, apertar esse botão abre um painel no canto superior da tela com:
 - **Correção** Corrigido/Original;

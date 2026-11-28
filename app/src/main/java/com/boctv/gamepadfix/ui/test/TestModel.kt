@@ -18,6 +18,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import com.boctv.gamepadfix.Store
 
 /** Tudo que a tela "Testar controle" desenha. */
 @Immutable
@@ -38,7 +42,17 @@ data class TestUiState(
     /** Botões fora do layout padrão (pás traseiras, C/Z, captura…): vistos e apertados agora. */
     val extrasSeen: List<String> = emptyList(),
     val extrasPressed: Set<String> = emptySet(),
-)
+    /** Botão que cada pá traseira envia (null = ainda não identificada). */
+    val paddleLeft: String? = null,
+    val paddleRight: String? = null,
+    /** Identificar pás: 0 = parado, 1 = esperando a esquerda, 2 = a direita, 3 = pronto. */
+    val learning: Int = 0,
+) {
+    /** Nomes de tudo que está apertado agora (botões padrão + extras). */
+    val pressedNames: Set<String> get() = pressed.map { it.label }.toSet() + extrasPressed
+    val leftPaddleDown get() = paddleLeft != null && paddleLeft in pressedNames
+    val rightPaddleDown get() = paddleRight != null && paddleRight in pressedNames
+}
 
 /** Valor de um gatilho já em 0..1 e de onde ele veio. */
 data class TriggerRead(val value: Float, val analog: Boolean, val source: String)
@@ -118,12 +132,52 @@ object TriggerReader {
 class TestViewModel(app: Application) : AndroidViewModel(app), InputManager.InputDeviceListener {
     private val im = app.getSystemService(InputManager::class.java)
     private val devicesTick = MutableStateFlow(0)
+    private val learn = MutableStateFlow(0)
+    private val paddles = MutableStateFlow(Store.paddleLeft to Store.paddleRight)
 
-    val state: StateFlow<TestUiState> = combine(InputHub.state, devicesTick) { live, _ ->
+    val state: StateFlow<TestUiState> = combine(InputHub.state, devicesTick, learn, paddles) { live, _, step, pads ->
         val dev = live.deviceId.takeIf { it >= 0 }?.let { InputDevice.getDevice(it) }
             ?: DeviceInfo.allDevices().firstOrNull { !it.isVirtual && DeviceInfo.isGamepadLike(it) }
-        TriggerReader.build(live, dev)
+        TriggerReader.build(live, dev).copy(paddleLeft = pads.first, paddleRight = pads.second, learning = step)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(2000), TestUiState())
+
+    private var learnJob: Job? = null
+
+    /** Identificar pás: o próximo botão novo apertado vira a pá esquerda, depois a direita. */
+    fun startLearning() {
+        learnJob?.cancel()
+        learn.value = 1
+        learnJob = viewModelScope.launch {
+            var prev = names(InputHub.state.value)
+            InputHub.state.collect { live ->
+                val now = names(live)
+                val new = (now - prev).firstOrNull()
+                prev = now
+                if (new != null) when (learn.value) {
+                    1 -> {
+                        Store.paddleLeft = new
+                        paddles.value = new to paddles.value.second
+                        learn.value = 2
+                    }
+                    2 -> {
+                        Store.paddleRight = new
+                        paddles.value = paddles.value.first to new
+                        learn.value = 3
+                        delay(1800)
+                        learn.value = 0
+                        learnJob?.cancel()
+                    }
+                }
+            }
+        }
+    }
+
+    fun cancelLearning() {
+        learnJob?.cancel()
+        learn.value = 0
+    }
+
+    private fun names(l: LiveInput) = l.pressed.map { it.label }.toSet() + l.extrasPressed
 
     init {
         im.registerInputDeviceListener(this, Handler(Looper.getMainLooper()))
