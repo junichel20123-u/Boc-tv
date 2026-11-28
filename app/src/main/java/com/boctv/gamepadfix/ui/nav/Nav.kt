@@ -13,6 +13,7 @@ import com.boctv.gamepadfix.ui.components.BocIcons
 enum class Dest(val title: String) {
     Home("Início"),
     Test("Testar controle"),
+    Wizard("Assistente de correção"),
     Apps("Meus apps"),
     Profiles("Perfis"),
     Settings("Configurar");
@@ -20,6 +21,7 @@ enum class Dest(val title: String) {
     val icon get() = when (this) {
         Home -> BocIcons.Gamepad
         Test -> BocIcons.Gamepad
+        Wizard -> BocIcons.Sliders
         Apps -> BocIcons.Apps
         Profiles -> BocIcons.Sliders
         Settings -> BocIcons.Gear

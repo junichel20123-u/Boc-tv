@@ -24,6 +24,10 @@ import com.boctv.gamepadfix.ui.settings.SettingsScreen
 import com.boctv.gamepadfix.ui.settings.SettingsUiState
 import com.boctv.gamepadfix.ui.test.TestScreen
 import com.boctv.gamepadfix.ui.test.TestUiState
+import com.boctv.gamepadfix.ui.wizard.WizardActions
+import com.boctv.gamepadfix.ui.wizard.WizardScreen
+import com.boctv.gamepadfix.ui.wizard.WizardUiState
+import androidx.compose.runtime.DisposableEffect
 import com.boctv.gamepadfix.ui.theme.BocColors
 import com.boctv.gamepadfix.ui.theme.BocDurations
 import com.boctv.gamepadfix.ui.theme.LocalMotion
@@ -31,7 +35,6 @@ import com.boctv.gamepadfix.ui.theme.LocalMotion
 /** Ações que a UI pede ao "mundo de fora" (Activity). A UI não conhece a lógica. */
 class AppActions(
     val legacy: (Dest) -> List<LegacyAction>,
-    val openFixWizard: () -> Unit = {},
     val setReducedMotion: (Boolean) -> Unit,
     val openAdvanced: () -> Unit,
 )
@@ -45,6 +48,9 @@ fun BocApp(
     settings: SettingsUiState,
     actions: AppActions,
     test: TestUiState = TestUiState(),
+    wizard: WizardUiState = WizardUiState(),
+    wizardActions: WizardActions = WizardActions({}, {}, {}, {}),
+    onWizardLeave: () -> Unit = {},
 ) {
     val motion = LocalMotion.current
     BackHandler(enabled = nav.canGoBack) { nav.back() }
@@ -65,7 +71,11 @@ fun BocApp(
                 val setFocus: (Int) -> Unit = { nav.setFocus(dest, it) }
                 when (dest) {
                     Dest.Home -> HomeScreen(home, focus, setFocus, onOpen = nav::go)
-                    Dest.Test -> TestScreen(test, focus, setFocus, onFix = actions.openFixWizard)
+                    Dest.Test -> TestScreen(test, focus, setFocus, onFix = { nav.go(Dest.Wizard) })
+                    Dest.Wizard -> {
+                        DisposableEffect(Unit) { onDispose(onWizardLeave) }
+                        WizardScreen(wizard, wizardActions)
+                    }
                     Dest.Settings -> SettingsScreen(settings, focus, setFocus, actions.setReducedMotion, actions.openAdvanced)
                     else -> PlaceholderScreen(dest, actions.legacy(dest), focus, setFocus)
                 }

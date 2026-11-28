@@ -7,6 +7,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.boctv.gamepadfix.ui.input.InputHub
 import com.boctv.gamepadfix.ui.test.TestViewModel
+import com.boctv.gamepadfix.ui.wizard.WizardActions
+import com.boctv.gamepadfix.ui.wizard.WizardViewModel
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -32,6 +34,7 @@ class TvActivity : ComponentActivity() {
 
     private val homeVm: HomeViewModel by viewModels()
     private val testVm: TestViewModel by viewModels()
+    private val wizardVm: WizardViewModel by viewModels()
     private var holdDown = -1L
     private val nav = NavState()
     private lateinit var prefs: UiPrefs
@@ -49,13 +52,22 @@ class TvActivity : ComponentActivity() {
                 refreshUi()
             },
             openAdvanced = { startActivity(Intent(this, MainActivity::class.java)) },
-            openFixWizard = { open(LiveTestActivity::class.java) },
+        )
+        val wizardActions = WizardActions(
+            start = wizardVm::start,
+            apply = {
+                wizardVm.apply(it)
+                homeVm.refresh()
+            },
+            confirmInBrowser = { open(WebGamepadActivity::class.java) },
+            openAdvanced = { startActivity(Intent(this, MainActivity::class.java)) },
         )
         setContent {
             BocTheme(motion) {
                 val home by homeVm.state.collectAsStateWithLifecycle()
                 val test by testVm.state.collectAsStateWithLifecycle()
-                BocApp(nav, home, settings, actions, test)
+                val wizard by wizardVm.state.collectAsStateWithLifecycle()
+                BocApp(nav, home, settings, actions, test, wizard, wizardActions, onWizardLeave = wizardVm::cancel)
             }
         }
     }
@@ -63,12 +75,13 @@ class TvActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         homeVm.refresh()
+        wizardVm.refreshDevice()
         refreshUi()
     }
 
     // ---------- entrada do controle ----------
 
-    private val capturing get() = nav.current == Dest.Test
+    private val capturing get() = nav.current == Dest.Test || (nav.current == Dest.Wizard && wizardVm.capturing.value)
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         InputHub.onKey(event)

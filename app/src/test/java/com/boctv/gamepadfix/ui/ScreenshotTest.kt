@@ -17,6 +17,13 @@ import com.boctv.gamepadfix.ui.input.PadButton
 import com.boctv.gamepadfix.ui.test.FAKE_PRESSING
 import com.boctv.gamepadfix.ui.test.TestScreen
 import com.boctv.gamepadfix.ui.test.TestUiState
+import com.boctv.gamepadfix.Suggestion
+import com.boctv.gamepadfix.ui.wizard.FAKE_RESULT
+import com.boctv.gamepadfix.ui.wizard.WizardActions
+import com.boctv.gamepadfix.ui.wizard.WizardResult
+import com.boctv.gamepadfix.ui.wizard.WizardScreen
+import com.boctv.gamepadfix.ui.wizard.WizardStep
+import com.boctv.gamepadfix.ui.wizard.WizardUiState
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.boctv.gamepadfix.ui.home.HomeScreen
@@ -199,5 +206,88 @@ class ScreenshotTest {
             compose.mainClock.advanceTimeBy(33)
             compose.onRoot().captureRoboImage(File(frames, "f%03d.png".format(n)).path)
         }
+    }
+
+    // ---------- Assistente de correção ----------
+
+    private val noop = WizardActions({}, {}, {}, {})
+    private val pad = "8BitDo Ultimate 2 Wireless"
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun assistente_inicio_1080p() = shot("20-assistente-inicio-1080p") { WizardScreen(WizardUiState(deviceName = pad), noop) }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun assistente_repouso_1080p() = shot("21-assistente-solte-tudo-1080p") {
+        WizardScreen(WizardUiState(step = WizardStep.REST, deviceName = pad, progress = 0.55f, secondsLeft = 2), noop)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun assistente_l2_detectando_1080p() = shot("22-assistente-l2-detectando-1080p") {
+        WizardScreen(WizardUiState(step = WizardStep.L2, deviceName = pad, progress = 0.62f, secondsLeft = 9), noop)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun assistente_r2_detectado_1080p() = shot("23-assistente-r2-detectado-1080p") {
+        WizardScreen(WizardUiState(step = WizardStep.R2, deviceName = pad, progress = 1f, detected = true), noop)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun assistente_resultado_1080p() = shot("24-assistente-resultado-1080p") { WizardScreen(FAKE_RESULT, noop) }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
+    fun assistente_resultado_aplicado_720p() = shot("25-assistente-resultado-aplicado-720p") {
+        WizardScreen(FAKE_RESULT.copy(applied = setOf("xcloud")), noop)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun assistente_falhou_1080p() = shot("26-assistente-falhou-1080p") {
+        WizardScreen(
+            FAKE_RESULT.copy(
+                result = WizardResult(
+                    Suggestion(null, "O controle não enviou o gatilho",
+                        "Nenhum perfil resolve isso. Tente o outro modo de conexão do controle (dongle 2.4G ou Bluetooth) e refaça.",
+                        "Não chegou nada", "Não chegou nada"),
+                    null, "Eixos RX/RY",
+                ),
+            ),
+            noop,
+        )
+    }
+
+    /** Quadros da transição para o resultado com a animação de sucesso. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-mdpi")
+    fun assistente_animacao_quadros() {
+        val frames = File(System.getProperty("user.dir"), "build/wizardframes").apply { deleteRecursively(); mkdirs() }
+        var st by mutableStateOf(WizardUiState(step = WizardStep.R2, deviceName = pad, progress = 0.3f, secondsLeft = 10))
+        compose.setContent {
+            val input = LocalInputModeManager.current
+            LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
+            BocTheme { WizardScreen(st, noop) }
+        }
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        var n = 0
+        fun capture(count: Int) = repeat(count) {
+            compose.mainClock.advanceTimeBy(33)
+            compose.onRoot().captureRoboImage(File(frames, "f%03d.png".format(n++)).path)
+        }
+        for (i in 0 until 12) {
+            st = st.copy(progress = (0.3f + i * 0.06f).coerceAtMost(1f))
+            capture(1)
+        }
+        st = st.copy(progress = 1f, detected = true)
+        capture(14)
+        st = FAKE_RESULT
+        capture(30)
     }
 }

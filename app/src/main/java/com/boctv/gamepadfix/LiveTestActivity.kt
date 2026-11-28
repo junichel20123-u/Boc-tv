@@ -234,78 +234,11 @@ class LiveTestActivity : Activity() {
 
     private fun finishWizard() {
         stepIndex = -1
-        val l2 = recorders["l2"]!!
-        val r2 = recorders["r2"]!!
-        val rs = recorders["rs"]!!
-
-        // Dispositivo principal: o que mais gerou eventos nas etapas ativas.
-        val counts = HashMap<Int, Int>()
-        for (r in listOf(l2, r2, rs)) r.deviceEvents.forEach { (d, n) -> counts.merge(d, n, Int::plus) }
-        val mainId = counts.maxByOrNull { it.value }?.key
-        val mainDev = mainId?.let { InputDevice.getDevice(it) }
-        val devLabel = mainDev?.let { DeviceInfo.label(it) } ?: "nenhum evento"
-
-        val (l2code, l2det) = classify(l2, left = true)
-        val (r2code, r2det) = classify(r2, left = false)
-        val rsAxes = rs.moved().filter { InputDevice.getDevice(it.first)?.let(DeviceInfo::isGamepadLike) == true }
-            .map { DeviceInfo.axisName(it.second) }.distinct()
-        val rsDet = if (rsAxes.isEmpty()) "nenhum eixo moveu" else rsAxes.joinToString(", ")
-
-        val restOff = if (mainId == null) "" else restSnapshot.filter { (k, v) ->
-            (k ushr 32).toInt() == mainId && abs(v) > 0.2f
-        }.entries.joinToString(", ") { "${DeviceInfo.axisName((it.key and 0xffffffffL).toInt())}=%.2f".format(it.value) }
-
-        val block = buildString {
-            appendLine("[ANDROID — teste ao vivo] ${Report.now()}")
-            appendLine("Dispositivo principal: $devLabel" + (mainDev?.let { " [${DeviceInfo.sourcesToString(it.sources)}]" } ?: ""))
-            appendLine("Eixos fora de zero em repouso: ${restOff.ifEmpty { "nenhum" }}")
-            appendLine("L2 → $l2code: $l2det")
-            appendLine(describeStep(l2))
-            appendLine("R2 → $r2code: $r2det")
-            appendLine(describeStep(r2))
-            appendLine("Analógico direito → eixos: $rsDet")
-            if (listOf(l2, r2, rs).any { it.pointerEvents > 0 }) {
-                appendLine("⚠ Houve eventos de PONTEIRO (mouse) durante o teste: L2=${l2.pointerEvents} R2=${r2.pointerEvents} direito=${rs.pointerEvents}")
-            }
-        }
-        Store.addBlock(block)
-        Store.addSummary("LIVE", devLabel, l2code, l2det, r2code, r2det, rsDet)
+        val a = TriggerAnalyzer.analyze(recorders["l2"]!!, recorders["r2"]!!, recorders["rs"]!!, restSnapshot)
+        TriggerAnalyzer.save(a)
         addLog("---- resultado salvo ----")
-        block.lines().forEach { if (it.isNotBlank()) addLog(it) }
-        showIdle("✔ Resultado salvo. L2: $l2code | R2: $r2code | direito: $rsDet")
-    }
-
-    private fun describeStep(r: StepRecorder): String = buildString {
-        append("   teclas: ")
-        append(if (r.keyCounts.isEmpty()) "nenhuma" else r.keyCounts.entries.joinToString(", ") { "${it.key} x${it.value}" })
-        append("\n   eixos: ")
-        val moved = r.moved()
-        append(if (moved.isEmpty()) "nenhum" else moved.joinToString(", ") { (d, a) ->
-            val s = r.stat(d, a)!!
-            "${DeviceInfo.axisName(a)}#$d %.2f..%.2f (fim %.2f)".format(s.min, s.max, s.last)
-        })
-    }
-
-    /** Classifica como o gatilho chega no Android. */
-    private fun classify(r: StepRecorder, left: Boolean): Pair<String, String> {
-        val trig = if (left) setOf(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE)
-        else setOf(MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS)
-        val expectedKey = if (left) KeyEvent.KEYCODE_BUTTON_L2 else KeyEvent.KEYCODE_BUTTON_R2
-        val moved = r.moved()
-        val axisNames = moved.map { (d, a) ->
-            val s = r.stat(d, a)!!
-            "${DeviceInfo.axisName(a)} %.2f..%.2f".format(s.min, s.max)
-        }.distinct()
-        val keyNames = r.keyCodes.map { DeviceInfo.keyName(it) }
-        val keyPart = if (keyNames.isEmpty()) "" else " + tecla ${keyNames.joinToString("/")}"
-        return when {
-            moved.any { it.second in trig } -> "EIXO_GATILHO" to axisNames.joinToString(", ") + keyPart
-            moved.isNotEmpty() -> "EIXO_FORA_PADRAO" to axisNames.joinToString(", ") + keyPart
-            expectedKey in r.keyCodes -> "SO_TECLA" to "só digital: ${keyNames.joinToString("/")}"
-            r.keyCodes.isNotEmpty() -> "TECLA_ERRADA" to "gerou ${keyNames.joinToString("/")}"
-            r.pointerEvents > 0 -> "PONTEIRO" to "só eventos de mouse/ponteiro"
-            else -> "NENHUM" to "nenhum evento chegou ao app"
-        }
+        a.block.lines().forEach { if (it.isNotBlank()) addLog(it) }
+        showIdle("✔ Resultado salvo. L2: ${a.l2code} | R2: ${a.r2code} | direito: ${a.rsDet}")
     }
 
     override fun onDestroy() {

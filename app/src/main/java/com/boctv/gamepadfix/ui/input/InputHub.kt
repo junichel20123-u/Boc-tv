@@ -41,6 +41,9 @@ object InputHub {
     private val axes = HashMap<Int, Float>()
     private var deviceId = -1
 
+    /** Eventos brutos do controle (para quem precisa gravar, como o assistente). */
+    var rawListener: ((InputEvent) -> Unit)? = null
+
     fun isFromPad(e: InputEvent): Boolean = e.device?.let { DeviceInfo.isGamepadLike(it) } == true
 
     fun buttonFor(keyCode: Int): PadButton? = when (keyCode) {
@@ -66,6 +69,7 @@ object InputHub {
 
     fun onKey(e: KeyEvent) {
         if (!isFromPad(e)) return
+        rawListener?.invoke(e)
         val b = buttonFor(e.keyCode) ?: return
         switchDevice(e.deviceId)
         val changed = when (e.action) {
@@ -79,6 +83,7 @@ object InputHub {
     fun onMotion(e: MotionEvent) {
         if (!e.isFromSource(InputDevice.SOURCE_CLASS_JOYSTICK)) return
         val dev = e.device ?: return
+        rawListener?.invoke(e)
         switchDevice(e.deviceId)
         for (r in DeviceInfo.axesOf(dev)) axes[r.axis] = e.getAxisValue(r.axis)
         hat.clear()
