@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var CONFIG = /*BOCTV_CONFIG*/{"perfil":"auto","calib":null}/*FIM*/;
-  var VERSION = '0.2';
+  var VERSION = '0.3';
   var G = typeof window !== 'undefined' ? window : globalThis;
   if (G.__bocTvRemap) return;
   var NavProto = G.Navigator && G.Navigator.prototype;
@@ -46,7 +46,8 @@
     minSeen: {},      // menor valor visto de cada eixo, por gamepad
     holdSince: null,
     menu: false, sel: 0, suppress: false, prevBtn: {},
-    lastL2: 0, lastR2: 0, toastUntil: 0, shownToast: false, lastDraw: 0
+    lastL2: 0, lastR2: 0, toastUntil: 0, shownToast: false, lastDraw: 0,
+    lastOn: null
   };
 
   function keyOf(g) { return g.index + '|' + g.id; }
@@ -172,7 +173,7 @@
         var ok = edge(j, 0, p(0)), cancel = edge(j, 1, p(1));
         if (prev) st.sel = (st.sel + PERFIS.length - 1) % PERFIS.length;
         if (next) st.sel = (st.sel + 1) % PERFIS.length;
-        if (ok) { st.perfil = PERFIS[st.sel]; savePerfil(st.perfil); closeMenu(); }
+        if (ok) { setPerfil(PERFIS[st.sel]); closeMenu(); }
         else if (cancel) closeMenu();
       }
     }
@@ -198,10 +199,10 @@
   function closeMenu() { st.menu = false; st.toastUntil = now() + 3000; }
 
   var box = null;
-  function draw() {
+  function draw(force) {
     if (typeof document === 'undefined' || !document.body) return;
     var t = now();
-    if (t - st.lastDraw < 100) return;
+    if (!force && t - st.lastDraw < 100) return;
     st.lastDraw = t;
     var visible = st.menu || t < st.toastUntil;
     if (!box) {
@@ -230,6 +231,82 @@
     box.innerHTML = html;
   }
 
+  // ---------- ponte com o app Boc-tv (mini launcher, via acessibilidade) ----------
+  // Controles invisíveis na página: o serviço de acessibilidade do Boc-tv lê o estado e "clica"
+  // neles. Assim o mini launcher liga/desliga a correção e troca o perfil sem rede.
+
+  function setPerfil(p) {
+    if (PERFIS.indexOf(p) < 0) return;
+    if (p !== 'desligado') st.lastOn = p;
+    st.perfil = p;
+    savePerfil(p);
+    st.toastUntil = now() + 2500;
+    syncBridge();
+    try { draw(true); } catch (e) { /* ignora */ }
+  }
+  function toggle() {
+    if (st.perfil === 'desligado') setPerfil(st.lastOn || (CONFIG.perfil !== 'desligado' ? CONFIG.perfil : 'auto'));
+    else { st.lastOn = st.perfil; setPerfil('desligado'); }
+  }
+  function step(dir) {
+    var list = PERFIS.filter(function (p) { return p !== 'desligado'; });
+    var i = list.indexOf(st.perfil);
+    setPerfil(list[(i < 0 ? 0 : i + dir + list.length) % list.length]);
+  }
+  function stateText() {
+    return 'boctv-estado perfil=' + st.perfil + ' ativo=' + (st.perfil === 'desligado' ? 0 : 1) + ' v=' + VERSION;
+  }
+
+  var bridge = null;
+  function syncBridge() {
+    if (!bridge) return;
+    var t = stateText();
+    bridge.status.setAttribute('aria-label', t);
+    bridge.status.textContent = t;
+  }
+  function ensureBridge() {
+    if (typeof document === 'undefined' || !document.body) return;
+    if (bridge && bridge.root.isConnected) {
+      // texto colocado pelo serviço (ACTION_SET_TEXT) = id do perfil
+      var v = (bridge.input.value || '').trim();
+      if (v) { bridge.input.value = ''; setPerfil(v); }
+      return;
+    }
+    var root = document.createElement('div');
+    root.setAttribute('data-boctv', '1');
+    // visualmente escondido, mas presente na árvore de acessibilidade (display:none sairia dela)
+    root.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;' +
+      'clip-path:inset(50%);white-space:nowrap;z-index:2147483646';
+    var status = document.createElement('div');
+    status.setAttribute('role', 'status');
+    root.appendChild(status);
+    var mk = function (label, fn) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.tabIndex = -1;
+      b.setAttribute('aria-label', label);
+      b.textContent = label;
+      b.addEventListener('click', function (e) { e.preventDefault(); fn(); });
+      root.appendChild(b);
+    };
+    mk('boctv-alternar', toggle);
+    mk('boctv-proximo', function () { step(1); });
+    mk('boctv-anterior', function () { step(-1); });
+    var input = document.createElement('input');
+    input.tabIndex = -1;
+    input.setAttribute('aria-label', 'boctv-perfil');
+    input.addEventListener('input', function () { var v = input.value.trim(); if (PERFIS.indexOf(v) >= 0) { input.value = ''; setPerfil(v); } });
+    root.appendChild(input);
+    document.body.appendChild(root);
+    bridge = { root: root, status: status, input: input };
+    syncBridge();
+  }
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureBridge);
+    else ensureBridge();
+    setInterval(ensureBridge, 1500);
+  }
+
   // ---------- patch ----------
 
   function patched() {
@@ -256,7 +333,8 @@
     perfis: PERFIS.slice(),
     nomes: NOMES,
     getPerfil: function () { return st.perfil; },
-    setPerfil: function (p) { if (PERFIS.indexOf(p) >= 0) { st.perfil = p; savePerfil(p); } },
+    setPerfil: function (p) { setPerfil(p); },
+    toggle: toggle,
     nativeGetGamepads: nativeGet,
     isMenuOpen: function () { return st.menu; }
   };

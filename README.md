@@ -118,12 +118,36 @@ Feita para usar só com o controle remoto ou o controle de videogame, a 3 metros
 | Configurar (animações reduzidas, ferramentas avançadas) | pronta |
 | Testar controle (controle desenhado ao vivo, barras de L2/R2, detalhes avançados) | pronta |
 | Assistente de correção (passo a passo, detecção, perfil sugerido, aplicar) | pronta |
-| Meus apps, Perfis | próximas etapas; por enquanto abrem as telas da versão anterior |
+| Meus apps (Better xCloud e TV Bro: Corrigido/Original, perfil, instalar; botão do mini launcher) | pronta |
+| Mini launcher (painel por cima do app registrado, aberto por um botão do controle) | pronto (experimental) |
+| Perfis | próxima etapa; por enquanto abre as telas da versão anterior |
 
 Screenshots (720p e 1080p) e uma animação em [`docs/screenshots/`](docs/screenshots/). Para gerar de novo, sem emulador:
 `./gradlew testDebugUnitTest --tests '*ScreenshotTest*'` (Robolectric + Roborazzi).
 
 A versão anterior do app continua acessível em **Configurar → Ferramentas avançadas**.
+
+## Botões extras e mini launcher
+
+**Botões extras** (pás traseiras L4/R4, C/Z, captura…): o Testar controle mostra cada um acendendo ao vivo. O Chromium/WebView **descarta** esses botões em controles que ele não conhece, então o Better xCloud e o TV Bro nunca os recebem. Para usar uma pá como outro botão em qualquer app, mapeie no app oficial **8BitDo Ultimate Software**, que grava no próprio controle.
+
+**Mini launcher:** escolha um botão (de preferência um extra) em **Meus apps → Definir botão**. Dentro do Better xCloud ou do TV Bro, apertar esse botão abre um painel no canto superior da tela com:
+- **Correção** Corrigido/Original;
+- **Perfil** (OK passa para o próximo);
+- atalhos para o **Assistente** e o **Testar controle**.
+
+Ele só abre nos apps registrados; em qualquer outro app o botão funciona normalmente. Para fechar: VOLTAR, B ou o mesmo botão.
+
+Como funciona, sem root e sem Shizuku:
+- Um **serviço de Acessibilidade** do Boc-tv recebe o botão antes do app, sabe qual app está aberto e desenha o painel por cima.
+- O script de correção cria na página controles invisíveis (`boctv-estado`, `boctv-alternar`, `boctv-proximo`, `boctv-anterior`, `boctv-perfil`). O serviço os lê e aciona pela árvore de acessibilidade.
+- Por que não por rede: o Chromium atual bloqueia que uma página https (como o xbox.com) acesse `127.0.0.1`.
+
+Para ativar o serviço: Meus apps → **Ativar serviço**, que abre Configurações → Acessibilidade → Boc-tv → ativar. O script precisa ser **colado de novo** (versão 0.4 ou mais nova) para ter a ponte.
+
+Limitações:
+- O painel só controla a correção se o script estiver na página. Sem o script, ele avisa e oferece o Assistente.
+- Ainda não foi testado num Better xCloud de verdade: depende de o WebView do app expor a página à acessibilidade, o que costuma ser o padrão.
 
 ## Compilar
 

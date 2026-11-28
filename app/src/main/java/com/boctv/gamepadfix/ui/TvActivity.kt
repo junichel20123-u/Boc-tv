@@ -9,6 +9,9 @@ import com.boctv.gamepadfix.ui.input.InputHub
 import com.boctv.gamepadfix.ui.test.TestViewModel
 import com.boctv.gamepadfix.ui.wizard.WizardActions
 import com.boctv.gamepadfix.ui.wizard.WizardViewModel
+import com.boctv.gamepadfix.ui.apps.AppsActions
+import com.boctv.gamepadfix.ui.apps.AppsViewModel
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -32,9 +35,15 @@ import com.boctv.gamepadfix.ui.theme.Motion
 /** Entrada do app na TV (interface nova em Compose for TV). */
 class TvActivity : ComponentActivity() {
 
+    companion object {
+        /** Abrir direto numa tela (ex.: pelo mini launcher): nome de [Dest]. */
+        const val EXTRA_DEST = "dest"
+    }
+
     private val homeVm: HomeViewModel by viewModels()
     private val testVm: TestViewModel by viewModels()
     private val wizardVm: WizardViewModel by viewModels()
+    private val appsVm: AppsViewModel by viewModels()
     private var holdDown = -1L
     private val nav = NavState()
     private lateinit var prefs: UiPrefs
@@ -62,20 +71,58 @@ class TvActivity : ComponentActivity() {
             confirmInBrowser = { open(WebGamepadActivity::class.java) },
             openAdvanced = { startActivity(Intent(this, MainActivity::class.java)) },
         )
+        val appsActions = AppsActions(
+            toggle = {
+                appsVm.toggle(it)
+                homeVm.refresh()
+            },
+            nextPerfil = {
+                appsVm.nextPerfil(it)
+                homeVm.refresh()
+            },
+            install = { startActivity(FixActivity.intent(this, it)) },
+            assignHotkey = appsVm::startAssign,
+            openAccessibility = {
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                }
+            },
+        )
+        openDest(intent)
         setContent {
             BocTheme(motion) {
                 val home by homeVm.state.collectAsStateWithLifecycle()
                 val test by testVm.state.collectAsStateWithLifecycle()
                 val wizard by wizardVm.state.collectAsStateWithLifecycle()
-                BocApp(nav, home, settings, actions, test, wizard, wizardActions, onWizardLeave = wizardVm::cancel)
+                val apps by appsVm.state.collectAsStateWithLifecycle()
+                BocApp(
+                    nav, home, settings, actions, test, wizard, wizardActions, onWizardLeave = wizardVm::cancel,
+                    apps = apps, appsActions = appsActions, onAppsLeave = appsVm::cancelAssign,
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openDest(intent)
+    }
+
+    private fun openDest(intent: Intent?) {
+        val d = intent?.getStringExtra(EXTRA_DEST)?.let { n -> Dest.entries.firstOrNull { it.name == n } } ?: return
+        intent.removeExtra(EXTRA_DEST)
+        while (nav.canGoBack) nav.back()
+        if (d == Dest.Wizard) nav.go(Dest.Test)
+        nav.go(d)
     }
 
     override fun onResume() {
         super.onResume()
         homeVm.refresh()
         wizardVm.refreshDevice()
+        appsVm.refresh()
         refreshUi()
     }
 
@@ -85,6 +132,13 @@ class TvActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         InputHub.onKey(event)
+        // "Definir botão" do mini launcher: o próximo botão do controle vira o atalho
+        if (appsVm.assigning.value && InputHub.isFromPad(event) && event.keyCode != KeyEvent.KEYCODE_BACK &&
+            event.keyCode !in setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)
+        ) {
+            if (event.action == KeyEvent.ACTION_UP) appsVm.assign(event)
+            return true
+        }
         if (capturing && InputHub.isFromPad(event)) {
             when (event.keyCode) {
                 // volume continua funcionando

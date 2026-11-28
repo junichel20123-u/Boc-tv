@@ -35,6 +35,9 @@ data class TestUiState(
     val l2Source: String = "", val r2Source: String = "", val rightStickSource: String = "",
     val liveAxes: String = "",
     val deviceDump: String = "",
+    /** Botões fora do layout padrão (pás traseiras, C/Z, captura…): vistos e apertados agora. */
+    val extrasSeen: List<String> = emptyList(),
+    val extrasPressed: Set<String> = emptySet(),
 )
 
 /** Valor de um gatilho já em 0..1 e de onde ele veio. */
@@ -86,7 +89,7 @@ object TriggerReader {
     }
 
     fun build(live: LiveInput, dev: InputDevice?): TestUiState {
-        if (dev == null) return TestUiState(pressed = live.pressed)
+        if (dev == null) return TestUiState(pressed = live.pressed, extrasSeen = live.extrasSeen, extrasPressed = live.extrasPressed)
         val l2 = trigger(dev, live.axes, PadButton.L2 in live.pressed, left = true)
         val r2 = trigger(dev, live.axes, PadButton.R2 in live.pressed, left = false)
         val (rx, ry, rs) = rightStick(dev, live.axes)
@@ -106,6 +109,8 @@ object TriggerReader {
                 "${DeviceInfo.axisName(it.axis)} %.2f".format(live.axes[it.axis] ?: 0f)
             },
             deviceDump = DeviceInfo.describe(dev),
+            extrasSeen = live.extrasSeen,
+            extrasPressed = live.extrasPressed,
         )
     }
 }

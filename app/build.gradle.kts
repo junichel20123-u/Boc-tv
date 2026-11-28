@@ -12,8 +12,8 @@ android {
         applicationId = "com.boctv.gamepadfix"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.6-ui"
+        versionCode = 7
+        versionName = "0.7-mini-launcher"
     }
 
     // Chave fixa (de teste) versionada no repo: assim cada APK novo instala

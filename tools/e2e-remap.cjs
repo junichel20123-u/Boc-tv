@@ -121,6 +121,30 @@ async function run(browser, query) {
   check('favorito: instala e força standard', res.flag && res.mapping === 'standard', JSON.stringify(res));
   check('favorito: L2 analógico em buttons[6]', res.max > 0.9 && res.mid, JSON.stringify(res));
 
+  // Ponte do mini launcher: controles invisíveis expostos na árvore de acessibilidade
+  config = { perfil: 'auto', calib: null };
+  const pb = await browser.newPage();
+  await pb.addInitScript(FAKE);
+  await pb.goto('http://127.0.0.1:' + server.address().port + '/gamepad.html?src=teste-ponte&remap=1');
+  await pb.waitForFunction(() => !!document.querySelector('[data-boctv]'));
+  const roles = await Promise.all(['boctv-alternar', 'boctv-proximo', 'boctv-anterior']
+    .map((n) => pb.getByRole('button', { name: n, exact: true }).count()));
+  check('ponte: 3 botões na árvore de acessibilidade', roles.every((c) => c === 1), JSON.stringify(roles));
+  check('ponte: campo de perfil na árvore', (await pb.getByRole('textbox', { name: 'boctv-perfil' }).count()) === 1);
+  const estado = () => pb.evaluate(() => document.querySelector('[data-boctv] [role=status]').getAttribute('aria-label'));
+  check('ponte: estado inicial', (await estado()).includes('perfil=auto ativo=1'), await estado());
+  await pb.getByRole('button', { name: 'boctv-alternar', exact: true }).dispatchEvent('click');
+  check('ponte: alternar desliga', (await estado()).includes('perfil=desligado ativo=0'), await estado());
+  await pb.getByRole('button', { name: 'boctv-alternar', exact: true }).dispatchEvent('click');
+  check('ponte: alternar religa no perfil anterior', (await estado()).includes('perfil=auto ativo=1'), await estado());
+  await pb.getByRole('button', { name: 'boctv-proximo', exact: true }).dispatchEvent('click');
+  check('ponte: próximo perfil', (await estado()).includes('perfil=padrao'), await estado());
+  await pb.getByRole('textbox', { name: 'boctv-perfil' }).fill('so-botao');
+  check('ponte: texto define perfil (ACTION_SET_TEXT)', (await estado()).includes('perfil=so-botao'), await estado());
+  const visible = await pb.evaluate(() => { const r = document.querySelector('[data-boctv]').getBoundingClientRect(); return r.width <= 1 && r.height <= 1; });
+  check('ponte: invisível na tela (1px, recortado)', visible);
+  await pb.close();
+
   await browser.close();
   server.close();
   console.log(fails ? fails + ' falha(s)' : 'tudo OK');

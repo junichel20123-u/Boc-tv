@@ -38,6 +38,41 @@ object Store {
     fun setPerfil(alvo: String, id: String) =
         prefs.edit().putString("perfil.${alvoValido(alvo)}", id).apply()
 
+    /** Pacotes Android de cada app-alvo (os "apps registrados" do mini launcher). */
+    fun packagesOf(alvo: String): List<String> = when (alvoValido(alvo)) {
+        TVBRO -> listOf("com.phlox.tvwebbrowser", "com.phlox.tvwebbrowser.foss", "com.phlox.tvwebbrowser.gecko")
+        else -> listOf("com.redphx.betterxc")
+    }
+
+    fun alvoDoPacote(pkg: String?): String? =
+        listOf(XCLOUD, TVBRO).firstOrNull { pkg != null && pkg in packagesOf(it) }
+
+    /** Correção ligada no app (Original = desligada). Muda o perfil inicial do script gerado. */
+    fun correcaoLigada(alvo: String) = prefs.getBoolean("ligada.${alvoValido(alvo)}", true)
+    fun setCorrecaoLigada(alvo: String, on: Boolean) =
+        prefs.edit().putBoolean("ligada.${alvoValido(alvo)}", on).apply()
+
+    /** Botão do controle que abre o mini launcher (keyCode + scanCode), ou null. */
+    data class Hotkey(val keyCode: Int, val scanCode: Int, val name: String)
+
+    var hotkey: Hotkey?
+        get() = if (!prefs.contains("hotkey.code")) null else Hotkey(
+            prefs.getInt("hotkey.code", 0), prefs.getInt("hotkey.scan", 0), prefs.getString("hotkey.name", "") ?: "",
+        )
+        set(v) {
+            prefs.edit().apply {
+                if (v == null) { remove("hotkey.code"); remove("hotkey.scan"); remove("hotkey.name") }
+                else { putInt("hotkey.code", v.keyCode); putInt("hotkey.scan", v.scanCode); putString("hotkey.name", v.name) }
+            }.apply()
+        }
+
+    /** O botão apertado é o do mini launcher? (teclas sem código conhecido comparam pelo scanCode) */
+    fun isHotkey(keyCode: Int, scanCode: Int): Boolean {
+        val h = hotkey ?: return false
+        return if (h.keyCode == android.view.KeyEvent.KEYCODE_UNKNOWN) h.scanCode == scanCode && scanCode != 0
+        else h.keyCode == keyCode
+    }
+
     private val calibFile get() = File(dir, "calibracao.json")
 
     /** Última calibração medida no teste do WebView (JSON), ou null. */

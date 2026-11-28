@@ -26,6 +26,9 @@ data class LiveInput(
     val pressed: Set<PadButton> = emptySet(),
     /** eixo (MotionEvent.AXIS_*) → valor, do último controle que mexeu */
     val axes: Map<Int, Float> = emptyMap(),
+    /** Botões extras já vistos (fora do layout padrão), em ordem, e os apertados agora. */
+    val extrasSeen: List<String> = emptyList(),
+    val extrasPressed: Set<String> = emptySet(),
 )
 
 /**
@@ -70,7 +73,11 @@ object InputHub {
     fun onKey(e: KeyEvent) {
         if (!isFromPad(e)) return
         rawListener?.invoke(e)
-        val b = buttonFor(e.keyCode) ?: return
+        val b = buttonFor(e.keyCode)
+        if (b == null) {
+            onExtra(e)
+            return
+        }
         switchDevice(e.deviceId)
         val changed = when (e.action) {
             KeyEvent.ACTION_DOWN -> keys.add(b)
@@ -96,19 +103,44 @@ object InputHub {
         emit()
     }
 
+    private val extrasSeen = LinkedHashSet<String>()
+    private val extrasPressed = HashSet<String>()
+
+    /** Nome de um botão fora do layout padrão (ex.: BUTTON_C, BUTTON_1, ou o código físico). */
+    fun extraName(e: KeyEvent): String =
+        if (e.keyCode == KeyEvent.KEYCODE_UNKNOWN) "Código físico ${e.scanCode}" else DeviceInfo.keyName(e.keyCode)
+
+    private fun onExtra(e: KeyEvent) {
+        // volume, energia etc. não são botões do controle
+        if (e.keyCode in IGNORE) return
+        switchDevice(e.deviceId)
+        val n = extraName(e)
+        extrasSeen += n
+        when (e.action) {
+            KeyEvent.ACTION_DOWN -> extrasPressed += n
+            KeyEvent.ACTION_UP -> extrasPressed -= n
+        }
+        emit()
+    }
+
+    private val IGNORE = setOf(
+        KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE,
+        KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_HOME,
+    )
+
     /** Outro controle começou a mexer: zera o estado do anterior. */
     private fun switchDevice(id: Int) {
         if (id == deviceId) return
         deviceId = id
-        keys.clear(); hat.clear(); axes.clear()
+        keys.clear(); hat.clear(); axes.clear(); extrasPressed.clear()
     }
 
     fun reset() {
-        keys.clear(); hat.clear(); axes.clear()
+        keys.clear(); hat.clear(); axes.clear(); extrasPressed.clear()
         emit()
     }
 
     private fun emit() {
-        _state.value = LiveInput(deviceId, keys + hat, HashMap(axes))
+        _state.value = LiveInput(deviceId, keys + hat, HashMap(axes), extrasSeen.toList(), HashSet(extrasPressed))
     }
 }

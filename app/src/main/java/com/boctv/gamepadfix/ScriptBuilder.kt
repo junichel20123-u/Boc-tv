@@ -33,7 +33,7 @@ object ScriptBuilder {
     private const val HEADER = """// ==UserScript==
 // @name         Boc-tv — correção L2/R2 (Better xCloud)
 // @namespace    boctv
-// @version      0.3
+// @version      0.4
 // @description  Corrige gatilhos L2/R2 de controles não reconhecidos pelo WebView/Chromium.
 // @match        https://www.xbox.com/*
 // @match        https://play.xbox.com/*
@@ -43,7 +43,7 @@ object ScriptBuilder {
 """
 
     fun config(alvo: String): String = JSONObject().apply {
-        put("perfil", Store.perfil(alvo))
+        put("perfil", if (Store.correcaoLigada(alvo)) Store.perfil(alvo) else "desligado")
         put("calib", Store.calib()?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject.NULL)
     }.toString()
 

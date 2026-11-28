@@ -104,8 +104,9 @@ fun TestScreen(
             TriggerBar("Gatilho R2", state.r2, state.r2Analog, state.connected)
         }
         Spacer(Modifier.height(BocSpace.S))
-        PressedLine(state.pressed)
-        Spacer(Modifier.height(BocSpace.L))
+        PressedLine(state.pressed, state.extrasPressed)
+        ExtrasLine(state.extrasSeen, state.extrasPressed)
+        Spacer(Modifier.height(BocSpace.M))
         Row(horizontalArrangement = Arrangement.spacedBy(BocSpace.L), verticalAlignment = Alignment.CenterVertically) {
             ActionChip(
                 icon = BocIcons.Code,
@@ -139,7 +140,7 @@ private fun TriggerBar(label: String, value: Float, analog: Boolean, enabled: Bo
         Spacer(Modifier.height(BocSpace.S))
         Box(
             Modifier
-                .size(width = 64.dp, height = 172.dp)
+                .size(width = 64.dp, height = 150.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(BocColors.Surface)
                 .border(if (full) 3.dp else 1.5.dp, border, RoundedCornerShape(18.dp)),
@@ -159,9 +160,10 @@ private fun TriggerBar(label: String, value: Float, analog: Boolean, enabled: Bo
 }
 
 @Composable
-private fun PressedLine(pressed: Set<PadButton>) {
-    val text = if (pressed.isEmpty()) "Aperte qualquer botão do controle"
-    else "Apertado agora: " + PadButton.entries.filter { it in pressed }.joinToString(", ") { it.label }
+private fun PressedLine(pressed: Set<PadButton>, extras: Set<String>) {
+    val names = PadButton.entries.filter { it in pressed }.map { it.label } + extras.sorted()
+    val text = if (names.isEmpty()) "Aperte qualquer botão do controle"
+    else "Apertado agora: " + names.joinToString(", ")
     Text(
         text,
         style = BocType.Body.copy(color = if (pressed.isEmpty()) BocColors.TextMuted else BocColors.Accent),
@@ -169,6 +171,33 @@ private fun PressedLine(pressed: Set<PadButton>) {
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+/** Botões extras detectados: cada um vira um chip que acende quando apertado (texto + cor + borda). */
+@Composable
+private fun ExtrasLine(seen: List<String>, pressed: Set<String>) {
+    val motion = LocalMotion.current
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Botões extras: ", style = BocType.Caption)
+        if (seen.isEmpty()) {
+            Text("nenhum detectado ainda (aperte as pás traseiras ou outros botões)", style = BocType.Caption)
+        }
+        seen.take(6).forEach { name ->
+            val on = name in pressed
+            val bg by animateColorAsState(if (on) BocColors.Accent else BocColors.Surface, motion.tween(BocDurations.FAST), label = "x")
+            Text(
+                if (on) "● $name" else name,
+                style = BocType.Label.copy(color = if (on) BocColors.OnAccent else BocColors.Text),
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(end = BocSpace.S)
+                    .clip(RoundedCornerShape(BocSpace.ChipRadius))
+                    .background(bg)
+                    .border(1.dp, if (on) BocColors.Accent else BocColors.Outline, RoundedCornerShape(BocSpace.ChipRadius))
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+            )
+        }
+    }
 }
 
 @Composable
