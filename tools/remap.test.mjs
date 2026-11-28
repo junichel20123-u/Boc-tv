@@ -1,0 +1,193 @@
+// Testes do script de remapeamento (sem dependências): node --test tools/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const SRC = fs.readFileSync(path.join(here, '../app/src/main/assets/boctv-remap.js'), 'utf8');
+
+function withConfig(cfg) {
+  return SRC.replace(/\/\*BOCTV_CONFIG\*\/[\s\S]*?\/\*FIM\*\//, '/*BOCTV_CONFIG*/' + JSON.stringify(cfg) + '/*FIM*/');
+}
+
+/** Monta um ambiente com Navigator falso; `pads` é uma função que devolve a lista "nativa". */
+function env(cfg, pads, storage = {}) {
+  let t = 0;
+  class Navigator {}
+  Navigator.prototype.getGamepads = function () { return pads(); };
+  const ctx = {
+    Navigator,
+    performance: { now: () => t },
+    localStorage: {
+      getItem: (k) => (k in storage ? storage[k] : null),
+      setItem: (k, v) => { storage[k] = String(v); },
+    },
+  };
+  ctx.navigator = new Navigator();
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(withConfig(cfg), ctx);
+  return { ctx, get: () => ctx.navigator.getGamepads(), advance: (ms) => { t += ms; }, storage };
+}
+
+function pad({ axes = [0, 0, 0, 0], pressed = [], id = '8BitDo Ultimate 2', n = 17, values = {} } = {}) {
+  const buttons = Array.from({ length: n }, (_, i) => {
+    const v = values[i] ?? (pressed.includes(i) ? 1 : 0);
+    return { pressed: v > 0.5, touched: v > 0, value: v };
+  });
+  return { id, index: 0, connected: true, timestamp: 1, mapping: '', axes, buttons };
+}
+
+test('padrao: força mapping standard e preserva id/botões', () => {
+  const e = env({ perfil: 'padrao' }, () => [pad({ pressed: [0], values: { 6: 0.4 } }), null]);
+  const [g, empty] = e.get();
+  assert.equal(empty, null);
+  assert.equal(g.mapping, 'standard');
+  assert.equal(g.id, '8BitDo Ultimate 2');
+  assert.equal(g.buttons.length, 17);
+  assert.equal(g.buttons[0].pressed, true);
+  assert.equal(g.buttons[6].value, 0.4);
+  assert.equal(g.axes.length, 4);
+});
+
+test('z-rz-menos1: axes[4]/[5] (-1..1) viram buttons[6]/[7] (0..1)', () => {
+  let axes = [0, 0, 0.2, -0.3, -1, -1];
+  const e = env({ perfil: 'z-rz-menos1' }, () => [pad({ axes })]);
+  let g = e.get()[0];
+  assert.equal(g.buttons[6].value, 0);
+  assert.equal(g.buttons[6].pressed, false);
+  axes = [0, 0, 0.2, -0.3, 0, 1];
+  g = e.get()[0];
+  assert.equal(g.buttons[6].value, 0.5);
+  assert.equal(g.buttons[6].pressed, true);
+  assert.equal(g.buttons[7].value, 1);
+  assert.deepEqual([...g.axes], [0, 0, 0.2, -0.3]);
+});
+
+test('auto: detecta Z/RZ com repouso -1 em axes[4]/[5]', () => {
+  let axes = [0, 0, 0, 0, -1, -1];
+  const e = env({ perfil: 'auto' }, () => [pad({ axes })]);
+  e.get();
+  axes = [0, 0, 0, 0, 1, -1];
+  const g = e.get()[0];
+  assert.equal(g.buttons[6].value, 1);
+  assert.equal(g.buttons[7].value, 0);
+});
+
+test('auto: RX/RY como gatilho (axes[2]/[3] em -1) e direito em axes[4]/[5]', () => {
+  let axes = [0, 0, -1, -1, 0, 0];
+  const e = env({ perfil: 'auto' }, () => [pad({ axes })]);
+  e.get();
+  axes = [0, 0, 0, -1, 0.7, -0.6];
+  const g = e.get()[0];
+  assert.equal(g.buttons[6].value, 0.5);
+  assert.deepEqual([...g.axes], [0, 0, 0.7, -0.6]);
+});
+
+test('auto: controle já padrão (4 eixos) não muda gatilhos', () => {
+  const e = env({ perfil: 'auto' }, () => [pad({ values: { 6: 0.3, 7: 0.9 } })]);
+  const g = e.get()[0];
+  assert.equal(g.buttons[6].value, 0.3);
+  assert.equal(g.buttons[7].value, 0.9);
+});
+
+test('so-botao: gatilho vira 0/1', () => {
+  const e = env({ perfil: 'so-botao' }, () => [pad({ values: { 6: 0.7, 7: 0.2 } })]);
+  const g = e.get()[0];
+  assert.equal(g.buttons[6].value, 1);
+  assert.equal(g.buttons[7].value, 0);
+});
+
+test('calibrado: usa índices medidos no app', () => {
+  let axes = [0, 0, 0, 0, 0, 0, -1];
+  const calib = { l2: { tipo: 'eixo', indice: 6, repouso: -1 }, r2: { tipo: 'botao', indice: 10 }, direito: { x: 4, y: 5 } };
+  const e = env({ perfil: 'calibrado', calib }, () => [pad({ axes, pressed: [10] })]);
+  axes = [0, 0, 0, 0, 0.3, 0.4, 0];
+  const g = e.get()[0];
+  assert.equal(g.buttons[6].value, 0.5);
+  assert.equal(g.buttons[7].value, 1);
+  assert.deepEqual([...g.axes], [0, 0, 0.3, 0.4]);
+});
+
+test('desligado: devolve o objeto nativo intacto', () => {
+  const raw = pad();
+  const e = env({ perfil: 'desligado' }, () => [raw]);
+  assert.equal(e.get()[0], raw);
+});
+
+test('patch fica no protótipo e encadeia com reatribuição na instância (Better xCloud MKB)', () => {
+  const e = env({ perfil: 'z-rz-menos1' }, () => [pad({ axes: [0, 0, 0, 0, 1, -1] })]);
+  const bound = e.ctx.navigator.getGamepads.bind(e.ctx.navigator);
+  e.ctx.navigator.getGamepads = () => bound();
+  assert.equal(e.ctx.navigator.getGamepads()[0].buttons[6].value, 1);
+  assert.ok(e.ctx.__bocTvRemap);
+});
+
+test('overlay: View+Menu 1,5 s abre menu, RB troca, A confirma e salva; jogo recebe neutro', () => {
+  let p = pad({ axes: [0.5, 0, 0, 0, -1, -1], pressed: [8, 9] });
+  const e = env({ perfil: 'auto' }, () => [p]);
+  e.get();
+  e.advance(1600);
+  let g = e.get()[0];
+  assert.equal(e.ctx.__bocTvRemap.isMenuOpen(), true);
+  assert.equal(g.buttons[8].pressed, false, 'neutro enquanto o menu está aberto');
+  assert.equal(g.axes[0], 0);
+  p = pad({ axes: [0.5, 0, 0, 0, -1, -1] }); e.get();
+  p = pad({ axes: [0.5, 0, 0, 0, -1, -1], pressed: [5] }); e.get();   // RB → próximo (padrao)
+  p = pad({ axes: [0.5, 0, 0, 0, -1, -1] }); e.get();
+  p = pad({ axes: [0.5, 0, 0, 0, -1, -1], pressed: [0] }); g = e.get()[0]; // A confirma
+  assert.equal(e.ctx.__bocTvRemap.isMenuOpen(), false);
+  assert.equal(e.ctx.__bocTvRemap.getPerfil(), 'padrao');
+  assert.equal(g.buttons[0].pressed, false, 'A do menu não vaza para o jogo');
+  p = pad({ axes: [0.5, 0, 0, 0, -1, -1] });
+  g = e.get()[0];
+  assert.equal(g.axes[0], 0.5, 'volta ao normal depois de soltar');
+  assert.equal(JSON.parse(e.storage['boctv.perfil']).p, 'padrao');
+});
+
+test('perfil salvo só vale enquanto o perfil inicial do script não muda', () => {
+  const storage = { 'boctv.perfil': JSON.stringify({ p: 'so-botao', base: 'auto' }) };
+  assert.equal(env({ perfil: 'auto' }, () => [], { ...storage }).ctx.__bocTvRemap.getPerfil(), 'so-botao');
+  assert.equal(env({ perfil: 'z-rz-0a1' }, () => [], { ...storage }).ctx.__bocTvRemap.getPerfil(), 'z-rz-0a1');
+});
+
+test('favorito: instalado depois de a página já usar getGamepads, passa a corrigir', () => {
+  let t = 0;
+  class Navigator {}
+  Navigator.prototype.getGamepads = () => [pad({ axes: [0, 0, 0, 0, 1, -1] })];
+  const ctx = { Navigator, performance: { now: () => t }, localStorage: { getItem: () => null, setItem() {} } };
+  ctx.navigator = new Navigator();
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  assert.equal(ctx.navigator.getGamepads()[0].mapping, '', 'antes: nativo');
+  vm.runInContext(withConfig({ perfil: 'z-rz-menos1' }), ctx);
+  const g = ctx.navigator.getGamepads()[0];
+  assert.equal(g.mapping, 'standard');
+  assert.equal(g.buttons[6].value, 1);
+  vm.runInContext(withConfig({ perfil: 'desligado' }), ctx);  // rodar o favorito de novo não duplica o patch
+  assert.equal(ctx.navigator.getGamepads()[0].buttons[6].value, 1);
+});
+
+test('perfil do usuário (CONFIG.meus): eixo extra vira L2 e botão digital vira R2', () => {
+  let axes = [0, 0, 0, 0, 0, 0, -1];
+  const meus = [{ id: 'meu-1', nome: 'Meu perfil 1',
+    l2: { tipo: 'eixo', indice: 6, repouso: -1 }, r2: { tipo: 'botao', indice: 11, digital: true }, direito: { x: 4, y: 5 } }];
+  const e = env({ perfil: 'meu-1', calib: null, meus }, () => [pad({ axes, values: { 11: 0.7 } })]);
+  assert.equal(e.ctx.__bocTvRemap.getPerfil(), 'meu-1');
+  assert.ok(e.ctx.__bocTvRemap.perfis.includes('meu-1'));
+  assert.equal(e.ctx.__bocTvRemap.nomes['meu-1'], 'Meu perfil 1');
+  axes = [0, 0, 0, 0, 0.2, -0.4, 0];
+  const g = e.get()[0];
+  assert.equal(g.buttons[6].value, 0.5);
+  assert.equal(g.buttons[7].value, 1);
+  assert.deepEqual([...g.axes], [0, 0, 0.2, -0.4]);
+});
+
+test('perfil do usuário entra antes de "calibrado" na lista do menu', () => {
+  const meus = [{ id: 'meu-2', nome: 'X', l2: { tipo: 'botao', indice: 6 }, r2: { tipo: 'botao', indice: 7 } }];
+  const p = env({ perfil: 'auto', meus }, () => []).ctx.__bocTvRemap.perfis;
+  assert.equal(p.indexOf('meu-2') + 1, p.indexOf('calibrado'));
+});

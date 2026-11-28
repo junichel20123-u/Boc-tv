@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boc-tv — teste Gamepad API</title>
+<style>
+  body { background:#101826; color:#e8eef4; font-family:sans-serif; margin:16px 24px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .muted { color:#9aa7b4; font-size:14px; }
+  #msg { font-size:22px; color:#ffb74d; margin:10px 0; min-height:28px; }
+  .pad { background:#1c2635; border-radius:10px; padding:10px 14px; margin:8px 0; }
+  .pad h2 { font-size:16px; margin:0 0 6px; word-break:break-all; }
+  .grid { display:flex; flex-wrap:wrap; gap:6px; }
+  .b { width:66px; background:#101826; border:2px solid #2a3647; border-radius:6px; padding:3px; font-size:12px; text-align:center; position:relative; overflow:hidden; }
+  .b.hl { border-color:#ffb74d; }
+  .b .fill { position:absolute; left:0; bottom:0; width:100%; background:#2e7dd7; opacity:.6; }
+  .b span { position:relative; }
+  .ax { display:flex; align-items:center; gap:8px; font-size:13px; font-family:monospace; margin:2px 0; }
+  .bar { flex:0 0 260px; height:12px; background:#101826; border-radius:6px; position:relative; }
+  .bar i { position:absolute; top:0; height:12px; width:4px; background:#ffb74d; border-radius:2px; }
+  pre { white-space:pre-wrap; background:#1c2635; padding:10px; border-radius:8px; font-size:13px; }
+</style>
+</head>
+<body>
+<h1>Teste da Gamepad API</h1>
+<div class="muted" id="info"></div>
+<div id="msg">Aperte qualquer botão do controle para o navegador detectá-lo.</div>
+<div id="pads"></div>
+<pre id="out"></pre>
+<script>
+  // Com ?remap=1 carrega o script de correção do Boc-tv antes do teste.
+  (function () {
+    var q = new URLSearchParams(location.search);
+    if (q.get('remap') === '1') {
+      document.write('<script src="/remap.js?alvo=' + encodeURIComponent(q.get('alvo') || 'xcloud') + '"><\/script>');
+    }
+  })();
+</script>
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  var REMAP = params.get('remap') === '1';
+  var SRC = (params.get('src') || 'navegador') + (REMAP ? '-corrigido' : '');
+  var STD = ['A','B','X','Y','LB','RB','LT/L2','RT/R2','Back','Start','LS','RS','↑','↓','←','→','Home'];
+  var STEPS = [
+    { id: 'repouso', text: 'Solte TODOS os botões e não mexa no controle (medindo repouso)…', s: 3 },
+    { id: 'l2', text: 'Aperte L2 DEVAGAR até o fim e solte. Repita 3 vezes.', s: 9 },
+    { id: 'r2', text: 'Aperte R2 DEVAGAR até o fim e solte. Repita 3 vezes.', s: 9 },
+    { id: 'rs', text: 'Gire o analógico DIREITO em círculos.', s: 6 }
+  ];
+  var step = -1, stepEnd = 0, rec = {}, prevStart = false, events = [];
+  var $ = function (id) { return document.getElementById(id); };
+
+  $('info').textContent = 'Origem: ' + SRC + ' — ' + navigator.userAgent +
+    (REMAP ? (window.__bocTvRemap ? ' — CORREÇÃO ATIVA, perfil: ' + window.__bocTvRemap.getPerfil() : ' — correção NÃO carregou') : '');
+  if (!navigator.getGamepads) {
+    $('msg').textContent = 'Este navegador NÃO tem Gamepad API (navigator.getGamepads ausente). Contexto seguro: ' + window.isSecureContext;
+  }
+
+  window.addEventListener('gamepadconnected', function (e) {
+    events.push('conectado #' + e.gamepad.index + ' "' + e.gamepad.id + '" mapping=' + (e.gamepad.mapping || '(vazio)'));
+  });
+  window.addEventListener('gamepaddisconnected', function (e) {
+    events.push('desconectado "' + e.gamepad.id + '"');
+  });
+  document.addEventListener('keydown', function (e) {
+    if (step < 0 && e.key === 'Enter') { start(); e.preventDefault(); }
+  });
+
+  function pads() {
+    if (!navigator.getGamepads) return [];
+    return Array.prototype.slice.call(navigator.getGamepads()).filter(function (p) { return p; });
+  }
+  function f(v) { return (v >= 0 ? ' ' : '') + v.toFixed(2); }
+  function val(b) { return Math.max(b.value || 0, b.pressed ? 1 : 0); }
+
+  function start() {
+    rec = {}; step = 0; begin();
+  }
+  function begin() {
+    rec[STEPS[step].id] = {};
+    stepEnd = performance.now() + STEPS[step].s * 1000;
+  }
+
+  function record(list) {
+    var r = rec[STEPS[step].id];
+    list.forEach(function (p) {
+      var e = r[p.index] || (r[p.index] = { id: p.id, mapping: p.mapping, b: [], a: [] });
+      p.buttons.forEach(function (b, i) {
+        var v = val(b), s = e.b[i] || (e.b[i] = { min: 9, max: -9, mid: false });
+        s.min = Math.min(s.min, v); s.max = Math.max(s.max, v);
+        if (v > 0.05 && v < 0.95) s.mid = true;
+      });
+      p.axes.forEach(function (v, i) {
+        var s = e.a[i] || (e.a[i] = { min: 9, max: -9, last: 0 });
+        s.min = Math.min(s.min, v); s.max = Math.max(s.max, v); s.last = v;
+      });
+    });
+  }
+
+  function changed(stepId, idx) {
+    var e = rec[stepId] && rec[stepId][idx];
+    if (!e) return { b: [], a: [] };
+    var b = [], a = [];
+    e.b.forEach(function (s, i) { if (s && s.max - s.min > 0.25) b.push({ i: i, min: s.min, max: s.max, mid: s.mid }); });
+    e.a.forEach(function (s, i) { if (s && s.max - s.min > 0.25) a.push({ i: i, min: s.min, max: s.max, last: s.last }); });
+    return { b: b, a: a };
+  }
+
+  function describe(ch) {
+    var parts = ch.b.map(function (s) {
+      return 'buttons[' + s.i + '] ' + f(s.min) + '..' + f(s.max) + (s.mid ? ' (analógico)' : ' (digital)');
+    }).concat(ch.a.map(function (s) {
+      return 'axes[' + s.i + '] ' + f(s.min) + '..' + f(s.max) + ' (fim ' + f(s.last) + ')';
+    }));
+    return parts.length ? parts.join(', ') : 'nada mudou';
+  }
+
+  function classify(ch, expected) {
+    var hasExp = ch.b.some(function (s) { return s.i === expected && s.max > 0.5; });
+    if (hasExp && ch.b.length === 1 && ch.a.length === 0) return 'OK';
+    if (hasExp) return 'OK_COM_EXTRAS';
+    if (ch.a.length) return 'EIXO';
+    if (ch.b.length) return 'BOTAO_ERRADO';
+    return 'NENHUM';
+  }
+
+  /** Deduz de onde vem o gatilho (para o perfil "calibrado" do script). */
+  function calibFor(ch, restAxes, expected) {
+    var exp = ch.b.filter(function (s) { return s.i === expected && s.mid; })[0];
+    if (exp) return { tipo: 'botao', indice: expected };
+    if (ch.a.length) {
+      var a = ch.a.slice().sort(function (x, y) { return (y.max - y.min) - (x.max - x.min); })[0];
+      var rest = restAxes[a.i];
+      var r = rest !== undefined ? rest : a.last;
+      return { tipo: 'eixo', indice: a.i, repouso: r < -0.5 ? -1 : 0 };
+    }
+    if (ch.b.length) {
+      var b = ch.b.slice().sort(function (x, y) { return y.max - x.max; })[0];
+      return { tipo: 'botao', indice: b.i };
+    }
+    return null;
+  }
+
+  function finish() {
+    step = -1;
+    // Gamepad principal: o que mais mudou nas etapas L2/R2/direito.
+    var score = {};
+    ['l2', 'r2', 'rs'].forEach(function (sid) {
+      Object.keys(rec[sid] || {}).forEach(function (idx) {
+        var c = changed(sid, idx); score[idx] = (score[idx] || 0) + c.b.length + c.a.length;
+      });
+    });
+    var all = pads();
+    var main = Object.keys(score).sort(function (x, y) { return score[y] - score[x]; })[0];
+    if (main === undefined && all.length) main = String(all[0].index);
+    var info = main !== undefined && (rec.l2[main] || rec.r2[main] || rec.rs[main]);
+    var id = info ? info.id : '(nenhum gamepad)';
+
+    var l2 = changed('l2', main), r2 = changed('r2', main), rs = changed('rs', main);
+    var l2code = classify(l2, 6), r2code = classify(r2, 7);
+    var restOff = [];
+    var rest = rec.repouso && rec.repouso[main];
+    if (rest) rest.a.forEach(function (s, i) { if (s && Math.abs(s.last) > 0.2) restOff.push('axes[' + i + ']=' + f(s.last)); });
+
+    var lines = [];
+    lines.push('[WEB — ' + SRC + '] ' + new Date().toLocaleString('pt-BR'));
+    lines.push('UA: ' + navigator.userAgent);
+    lines.push('Contexto seguro: ' + window.isSecureContext);
+    lines.push('Gamepads vistos: ' + (all.length ? all.map(function (p) {
+      return '#' + p.index + ' "' + p.id + '" mapping=' + (p.mapping || '(vazio)') + ' botões=' + p.buttons.length + ' eixos=' + p.axes.length;
+    }).join(' | ') : 'nenhum'));
+    if (events.length) lines.push('Eventos: ' + events.join('; '));
+    lines.push('Gamepad principal: #' + main + ' "' + id + '"');
+    lines.push('Eixos fora de zero em repouso: ' + (restOff.join(', ') || 'nenhum'));
+    lines.push('L2 → ' + l2code + ': ' + describe(l2) + '   (esperado: buttons[6])');
+    lines.push('R2 → ' + r2code + ': ' + describe(r2) + '   (esperado: buttons[7])');
+    lines.push('Analógico direito → ' + describe(rs) + '   (esperado: axes[2], axes[3])');
+    var restAxes = rest ? rest.a.map(function (s) { return s ? s.last : undefined; }) : [];
+    var rsAxes = rs.a.map(function (s) { return s.i; }).sort(function (x, y) { return x - y; });
+    var calib = {
+      l2: calibFor(l2, restAxes, 6),
+      r2: calibFor(r2, restAxes, 7),
+      direito: rsAxes.length >= 2 ? { x: rsAxes[0], y: rsAxes[1] } : null
+    };
+    if (REMAP) lines.push('Perfil da correção: ' + (window.__bocTvRemap ? window.__bocTvRemap.getPerfil() : 'script não carregou'));
+    else lines.push('Calibração deduzida: ' + JSON.stringify(calib));
+    var block = lines.join('\n');
+    $('out').textContent = block;
+    var noPad = !all.length;
+    $('msg').textContent = 'Enviando resultado…';
+
+    var payload = JSON.stringify({ block: block, id: id, l2code: l2code, l2: describe(l2), r2code: r2code, r2: describe(r2),
+                                   calib: REMAP ? null : calib });
+    fetch('/result?src=' + encodeURIComponent(SRC), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: payload })
+      .then(function (r) {
+        $('msg').textContent = noPad ? '⚠ Nenhum controle chegou à página. No TV Bro, ative a Navegação direta (menu do cursor) e repita.'
+                           : r.ok ? '✔ Resultado salvo no relatório. L2: ' + l2code + ' | R2: ' + r2code + '. Aperte A/OK para repetir.'
+                                    : 'Falha ao salvar (HTTP ' + r.status + '). Tire foto do texto abaixo.';
+      })
+      .catch(function () { $('msg').textContent = 'Não consegui enviar ao app. Tire foto do texto abaixo.'; });
+  }
+
+  function render(list) {
+    var html = '';
+    list.forEach(function (p) {
+      html += '<div class="pad"><h2>#' + p.index + ' ' + esc(p.id) + ' — mapping: ' + (p.mapping || '(vazio)') + '</h2><div class="grid">';
+      p.buttons.forEach(function (b, i) {
+        var v = val(b);
+        var name = p.mapping === 'standard' && STD[i] ? STD[i] : '';
+        html += '<div class="b' + (i === 6 || i === 7 ? ' hl' : '') + '"><div class="fill" style="height:' + (v * 100) + '%"></div>' +
+          '<span>[' + i + '] ' + name + '<br>' + v.toFixed(2) + '</span></div>';
+      });
+      html += '</div>';
+      p.axes.forEach(function (v, i) {
+        html += '<div class="ax">axes[' + i + ']<div class="bar"><i style="left:' + ((v + 1) / 2 * 256) + 'px"></i></div>' + f(v) + '</div>';
+      });
+      html += '</div>';
+    });
+    $('pads').innerHTML = html || '<div class="muted">Nenhum gamepad visível ainda.</div>';
+  }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+
+  function loop() {
+    var list = pads();
+    render(list);
+    if (step >= 0) {
+      record(list);
+      var left = Math.max(0, Math.ceil((stepEnd - performance.now()) / 1000));
+      $('msg').textContent = 'Etapa ' + (step + 1) + '/' + STEPS.length + ': ' + STEPS[step].text + '  [' + left + ' s]';
+      if (performance.now() >= stepEnd) {
+        step++;
+        if (step < STEPS.length) begin(); else finish();
+      }
+    } else {
+      var startPressed = list.some(function (p) {
+        return (p.buttons[0] && p.buttons[0].pressed) || (p.buttons[9] && p.buttons[9].pressed);
+      });
+      if (startPressed && !prevStart) start();
+      prevStart = startPressed;
+      if (!list.length && performance.now() > 15000 && $('msg').textContent.indexOf('Aperte qualquer') === 0) {
+        $('msg').textContent = 'Aperte qualquer botão do controle. Se nada aparecer: no TV Bro, ative a Navegação direta ' +
+          '(menu do cursor) — sem ela o TV Bro usa o controle como mouse e a página não o recebe.';
+      }
+      if (list.length && $('msg').textContent.indexOf('Aperte qualquer') === 0) {
+        $('msg').textContent = 'Gamepad detectado. Aperte A (ou Start, ou OK no controle remoto) para iniciar o assistente de L2/R2.';
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
