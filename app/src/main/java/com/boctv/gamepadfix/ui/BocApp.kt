@@ -11,6 +11,12 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.tv.material3.Text
+import com.boctv.gamepadfix.ui.theme.BocMark
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -68,6 +74,7 @@ fun BocApp(
 ) {
     val motion = LocalMotion.current
     BackHandler(enabled = nav.canGoBack) { nav.back() }
+    Box(Modifier.fillMaxSize()) {
     SharedTransitionLayout(Modifier.fillMaxSize().background(BocColors.Background)) {
         AnimatedContent(
             targetState = nav.current,
@@ -106,5 +113,15 @@ fun BocApp(
                 }
             }
         }
+    }
+    // Marca discreta, por cima de todas as telas (sem foco, sem leitura por acessibilidade)
+    Text(
+        BocMark.TEXT,
+        style = BocMark.Style,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .padding(start = BocMark.Start, top = BocMark.Top)
+            .clearAndSetSemantics { },
+    )
     }
 }

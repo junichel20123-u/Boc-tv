@@ -2,6 +2,7 @@ package com.boctv.gamepadfix.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -448,4 +449,32 @@ class ScreenshotTest {
             2, {}, NOOP_PROFILES,
         )
     }
+
+    // ---------- marca m.jr (app completo) ----------
+
+    @Composable
+    private fun FullApp(dest: com.boctv.gamepadfix.ui.nav.Dest) {
+        val nav = remember { NavState().also { if (dest != com.boctv.gamepadfix.ui.nav.Dest.Home) it.go(dest) } }
+        BocApp(
+            nav = nav, home = connected, settings = SettingsUiState(reportUrl = "http://192.168.0.20:8080"),
+            actions = AppActions(legacy = { emptyList() }, setReducedMotion = {}, openAdvanced = {}),
+            test = FAKE_PRESSING, apps = FAKE_APPS, profiles = FAKE_PROFILES,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun marca_inicio_1080p() = shot("50-marca-inicio-1080p") { FullApp(com.boctv.gamepadfix.ui.nav.Dest.Home) }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
+    fun marca_testar_720p() = shot("51-marca-testar-720p") { FullApp(com.boctv.gamepadfix.ui.nav.Dest.Test) }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun marca_perfis_1080p() = shot("52-marca-perfis-1080p") { FullApp(com.boctv.gamepadfix.ui.nav.Dest.Profiles) }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
+    fun marca_apps_720p() = shot("53-marca-apps-720p") { FullApp(com.boctv.gamepadfix.ui.nav.Dest.Apps) }
 }

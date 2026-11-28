@@ -64,6 +64,22 @@ object BocSpace {
     val IconSmall = 26.dp
 }
 
+/**
+ * Marca discreta "m.jr" no canto superior esquerdo do app (não aparece no launcher).
+ * Fica na faixa vazia acima dos cabeçalhos: não cobre nenhum botão e não recebe foco.
+ */
+object BocMark {
+    const val TEXT = "m.jr"
+    val Style = TextStyle(
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 1.sp,
+        color = Color.White.copy(alpha = 0.40f),
+    )
+    val Top = 6.dp
+    val Start = 48.dp // alinhada com a margem de segurança dos cabeçalhos
+}
+
 /** Durações base (ms) e curvas. Use sempre via [Motion] para respeitar o sistema e o modo reduzido. */
 object BocDurations {
     const val FAST = 150
