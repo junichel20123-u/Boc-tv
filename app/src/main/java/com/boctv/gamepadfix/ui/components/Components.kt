@@ -341,3 +341,29 @@ fun ScreenHeader(icon: ImageVector, title: String, subtitle: String, sharedKey: 
         }
     }
 }
+
+/** Botão compacto (pílula): ícone + texto. */
+@Composable
+fun ActionChip(
+    icon: ImageVector,
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onFocused: () -> Unit = {},
+) {
+    FocusSurface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(BocSpace.ChipRadius),
+        radius = BocSpace.ChipRadius,
+        onFocused = onFocused,
+    ) { focused ->
+        val motion = LocalMotion.current
+        val tint by animateColorAsState(if (focused) BocColors.Accent else BocColors.TextMuted, motion.tween(BocDurations.FOCUS), label = "tint")
+        Row(Modifier.padding(horizontal = BocSpace.L, vertical = BocSpace.S + 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(BocSpace.IconSmall))
+            Spacer(Modifier.width(BocSpace.S + 2.dp))
+            Text(text, style = BocType.Label)
+        }
+    }
+}

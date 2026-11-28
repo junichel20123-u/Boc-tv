@@ -22,6 +22,8 @@ import com.boctv.gamepadfix.ui.nav.Dest
 import com.boctv.gamepadfix.ui.nav.NavState
 import com.boctv.gamepadfix.ui.settings.SettingsScreen
 import com.boctv.gamepadfix.ui.settings.SettingsUiState
+import com.boctv.gamepadfix.ui.test.TestScreen
+import com.boctv.gamepadfix.ui.test.TestUiState
 import com.boctv.gamepadfix.ui.theme.BocColors
 import com.boctv.gamepadfix.ui.theme.BocDurations
 import com.boctv.gamepadfix.ui.theme.LocalMotion
@@ -29,6 +31,7 @@ import com.boctv.gamepadfix.ui.theme.LocalMotion
 /** Ações que a UI pede ao "mundo de fora" (Activity). A UI não conhece a lógica. */
 class AppActions(
     val legacy: (Dest) -> List<LegacyAction>,
+    val openFixWizard: () -> Unit = {},
     val setReducedMotion: (Boolean) -> Unit,
     val openAdvanced: () -> Unit,
 )
@@ -41,6 +44,7 @@ fun BocApp(
     home: HomeUiState,
     settings: SettingsUiState,
     actions: AppActions,
+    test: TestUiState = TestUiState(),
 ) {
     val motion = LocalMotion.current
     BackHandler(enabled = nav.canGoBack) { nav.back() }
@@ -61,6 +65,7 @@ fun BocApp(
                 val setFocus: (Int) -> Unit = { nav.setFocus(dest, it) }
                 when (dest) {
                     Dest.Home -> HomeScreen(home, focus, setFocus, onOpen = nav::go)
+                    Dest.Test -> TestScreen(test, focus, setFocus, onFix = actions.openFixWizard)
                     Dest.Settings -> SettingsScreen(settings, focus, setFocus, actions.setReducedMotion, actions.openAdvanced)
                     else -> PlaceholderScreen(dest, actions.legacy(dest), focus, setFocus)
                 }

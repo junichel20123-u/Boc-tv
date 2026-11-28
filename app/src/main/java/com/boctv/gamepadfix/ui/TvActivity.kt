@@ -2,6 +2,11 @@ package com.boctv.gamepadfix.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import com.boctv.gamepadfix.ui.input.InputHub
+import com.boctv.gamepadfix.ui.test.TestViewModel
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -26,6 +31,8 @@ import com.boctv.gamepadfix.ui.theme.Motion
 class TvActivity : ComponentActivity() {
 
     private val homeVm: HomeViewModel by viewModels()
+    private val testVm: TestViewModel by viewModels()
+    private var holdDown = -1L
     private val nav = NavState()
     private lateinit var prefs: UiPrefs
     private var motion by mutableStateOf(Motion())
@@ -42,11 +49,13 @@ class TvActivity : ComponentActivity() {
                 refreshUi()
             },
             openAdvanced = { startActivity(Intent(this, MainActivity::class.java)) },
+            openFixWizard = { open(LiveTestActivity::class.java) },
         )
         setContent {
             BocTheme(motion) {
                 val home by homeVm.state.collectAsStateWithLifecycle()
-                BocApp(nav, home, settings, actions)
+                val test by testVm.state.collectAsStateWithLifecycle()
+                BocApp(nav, home, settings, actions, test)
             }
         }
     }
@@ -55,6 +64,43 @@ class TvActivity : ComponentActivity() {
         super.onResume()
         homeVm.refresh()
         refreshUi()
+    }
+
+    // ---------- entrada do controle ----------
+
+    private val capturing get() = nav.current == Dest.Test
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        InputHub.onKey(event)
+        if (capturing && InputHub.isFromPad(event)) {
+            when (event.keyCode) {
+                // volume continua funcionando
+                KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE ->
+                    return super.dispatchKeyEvent(event)
+                // segurar B (ou VOLTAR do controle) por 2 s sai da tela de teste
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> holdToExit(event)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun holdToExit(e: KeyEvent) {
+        when {
+            e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 -> holdDown = e.downTime
+            holdDown > 0 && e.eventTime - holdDown >= 2000 -> {
+                holdDown = -1
+                InputHub.reset()
+                nav.back()
+            }
+            e.action == KeyEvent.ACTION_UP -> holdDown = -1
+        }
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        InputHub.onMotion(event)
+        if (capturing && event.isFromSource(InputDevice.SOURCE_CLASS_JOYSTICK)) return true
+        return super.dispatchGenericMotionEvent(event)
     }
 
     private fun refreshUi() {

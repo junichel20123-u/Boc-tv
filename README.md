@@ -108,13 +108,15 @@ Feita para usar só com o controle remoto ou o controle de videogame, a 3 metros
 - **Transições:** fade com leve deslizamento entre telas, e o ícone do cartão "voa" até o cabeçalho da tela.
 - **Animações:** respeitam a escala de animação do sistema. Há um modo **Animações reduzidas** (Configurar), ligado sozinho em aparelhos de pouca RAM.
 - **Navegação:** a tela lembra o item focado ao voltar. VOLTAR sai da tela. Clique de mouse também funciona.
+- **Testar controle:** nesta tela os botões do controle de videogame acendem o desenho em vez de mover o foco. O controle remoto continua navegando. Para sair pelo controle de videogame, segure B por 2 s.
 - **Separação:** a UI só lê estado (`HomeUiState`, `SettingsUiState`) e pede ações. A lógica de correção não mudou.
 
 | Tela | Situação |
 |---|---|
 | Início (faixa de status + 4 cartões) | pronta |
 | Configurar (animações reduzidas, ferramentas avançadas) | pronta |
-| Testar controle, Assistente, Meus apps, Perfis | próximas etapas; por enquanto abrem as telas da versão anterior |
+| Testar controle (controle desenhado ao vivo, barras de L2/R2, detalhes avançados) | pronta |
+| Assistente, Meus apps, Perfis | próximas etapas; por enquanto abrem as telas da versão anterior |
 
 Screenshots (720p e 1080p) e uma animação em [`docs/screenshots/`](docs/screenshots/). Para gerar de novo, sem emulador:
 `./gradlew testDebugUnitTest --tests '*ScreenshotTest*'` (Robolectric + Roborazzi).

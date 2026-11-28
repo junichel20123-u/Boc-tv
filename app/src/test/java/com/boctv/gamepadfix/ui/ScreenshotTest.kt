@@ -10,6 +10,13 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import com.boctv.gamepadfix.ui.nav.NavState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.boctv.gamepadfix.ui.input.PadButton
+import com.boctv.gamepadfix.ui.test.FAKE_PRESSING
+import com.boctv.gamepadfix.ui.test.TestScreen
+import com.boctv.gamepadfix.ui.test.TestUiState
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.boctv.gamepadfix.ui.home.HomeScreen
@@ -129,5 +136,68 @@ class ScreenshotTest {
         }
         compose.onRoot().performKeyInput { pressKey(Key.Enter) }
         capture(16)
+    }
+
+    // ---------- Testar controle ----------
+
+    private val idle = FAKE_PRESSING.copy(pressed = emptySet(), lx = 0f, ly = 0f, rx = 0f, ry = 0f, l2 = 0f, r2 = 0f)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun testar_apertando_1080p() = shot("10-testar-apertando-1080p") { TestScreen(FAKE_PRESSING, 0, {}, {}) }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
+    fun testar_apertando_720p() = shot("11-testar-apertando-720p") { TestScreen(FAKE_PRESSING, 0, {}, {}) }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun testar_parado_1080p() = shot("12-testar-parado-1080p") { TestScreen(idle, 1, {}, {}) }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun testar_so_botao_1080p() = shot("13-testar-l2-so-botao-1080p") {
+        TestScreen(idle.copy(pressed = setOf(PadButton.L2, PadButton.Y), l2 = 1f, l2Analog = false, r2Analog = false), 0, {}, {})
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun testar_sem_controle_1080p() = shot("14-testar-sem-controle-1080p") { TestScreen(TestUiState(), 0, {}, {}) }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun testar_detalhes_1080p() = shot("15-testar-detalhes-avancados-1080p") {
+        TestScreen(FAKE_PRESSING, 0, {}, {}, initialDetails = true)
+    }
+
+    /** Quadros: L2 enchendo devagar, analógico direito girando e botões acendendo. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-mdpi")
+    fun testar_animacao_quadros() {
+        val frames = File(System.getProperty("user.dir"), "build/testframes").apply { deleteRecursively(); mkdirs() }
+        var st by mutableStateOf(idle)
+        compose.setContent {
+            val input = LocalInputModeManager.current
+            LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
+            BocTheme { TestScreen(st, 0, {}, {}) }
+        }
+        compose.mainClock.advanceTimeBy(800)
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        val buttons = listOf(PadButton.A, PadButton.B, PadButton.X, PadButton.Y, PadButton.LB, PadButton.RB, PadButton.UP, PadButton.RIGHT)
+        for (n in 0 until 60) {
+            val t = n / 60f
+            val ang = t * 2 * Math.PI
+            st = idle.copy(
+                l2 = (if (t < 0.5f) t * 2 else (1 - t) * 2).coerceIn(0f, 1f),
+                r2 = if (n in 30..45) 1f else 0f,
+                rx = kotlin.math.cos(ang).toFloat(), ry = kotlin.math.sin(ang).toFloat(),
+                lx = if (n in 10..25) -0.8f else 0f,
+                pressed = setOf(buttons[(n / 8) % buttons.size]),
+            )
+            compose.mainClock.advanceTimeBy(33)
+            compose.onRoot().captureRoboImage(File(frames, "f%03d.png".format(n)).path)
+        }
     }
 }
