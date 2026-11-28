@@ -53,6 +53,7 @@ class AppsActions(
     val nextPerfil: (alvo: String) -> Unit,
     val install: (alvo: String) -> Unit,
     val cycleCombo: () -> Unit,
+    val cycleLayout: () -> Unit = {},
 )
 
 /** Itens focáveis, na ordem (para lembrar o foco ao voltar). */
@@ -60,7 +61,7 @@ private const val ITEMS_PER_APP = 3
 
 @Composable
 fun AppsScreen(state: AppsUiState, focusedIndex: Int, onFocusIndex: (Int) -> Unit, actions: AppsActions) {
-    val total = state.apps.size * ITEMS_PER_APP + 1
+    val total = state.apps.size * ITEMS_PER_APP + 2
     val requesters = remember(total) { List(total) { FocusRequester() } }
     LaunchedEffect(Unit) { requesters[focusedIndex.coerceIn(0, total - 1)].requestFocusSafely() }
     Column(
@@ -79,9 +80,25 @@ fun AppsScreen(state: AppsUiState, focusedIndex: Int, onFocusIndex: (Int) -> Uni
         }
         Spacer(Modifier.height(BocSpace.L))
         val b = state.apps.size * ITEMS_PER_APP
-        LauncherRow(state, actions, requesters[b]) { onFocusIndex(b + it) }
+        Row(horizontalArrangement = Arrangement.spacedBy(BocSpace.L)) {
+            SettingCard(
+                title = "Mini launcher no jogo",
+                value = "Segure ${state.comboNome}",
+                caption = "por 1,5 s no Better xCloud ou no TV Bro",
+                onClick = actions.cycleCombo,
+                modifier = Modifier.weight(1f).focusRequester(requesters[b]),
+            ) { onFocusIndex(b) }
+            SettingCard(
+                title = "Layout dos botões",
+                value = state.layoutNome,
+                caption = if (state.layoutNome.startsWith("Xbox")) "A embaixo e B à direita"
+                else "Para modo Switch: troca A↔B e X↔Y",
+                onClick = actions.cycleLayout,
+                modifier = Modifier.weight(1f).focusRequester(requesters[b + 1]),
+            ) { onFocusIndex(b + 1) }
+        }
         Spacer(Modifier.weight(1f))
-        NavHint("OK para mudar  ·  VOLTAR para o início")
+        NavHint("OK para mudar  ·  Depois de mudar, cole o script de novo  ·  VOLTAR para o início")
     }
 }
 
@@ -147,36 +164,38 @@ private fun PerfilPill(app: AppItem, onNext: () -> Unit, modifier: Modifier, onF
     }
 }
 
-/** Mini launcher: painel que o script abre dentro do jogo; aqui só se escolhe a combinação. */
+/** Ajuste que vai para o script (mini launcher, layout): o cartão todo é o botão; OK troca. */
 @Composable
-private fun LauncherRow(state: AppsUiState, actions: AppsActions, r0: FocusRequester, onFocus: (Int) -> Unit) {
+private fun SettingCard(
+    title: String,
+    value: String,
+    caption: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    onFocused: () -> Unit,
+) {
     val motion = LocalMotion.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(BocSpace.CardRadius))
-            .background(BocColors.Surface.copy(alpha = 0.55f))
-            .padding(horizontal = BocSpace.M, vertical = BocSpace.S + 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(BocSpace.M),
-    ) {
-        Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-            Icon(BocIcons.Gamepad, contentDescription = null, tint = BocColors.Accent, modifier = Modifier.size(40.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text("Mini launcher no jogo", style = BocType.CardTitle)
-            AnimatedContent(
-                targetState = state.comboNome, label = "combo",
-                transitionSpec = { fadeIn(motion.tween(BocDurations.SCREEN)) togetherWith fadeOut(motion.tween(BocDurations.FAST)) },
-            ) { c ->
-                Text(
-                    "Segure $c por 1,5 s no Better xCloud ou no TV Bro. Depois de trocar, cole o script de novo.",
-                    style = BocType.Caption,
-                )
+    FocusSurface(onClick = onClick, modifier = modifier, onFocused = onFocused) { focused ->
+        Row(
+            Modifier.padding(horizontal = BocSpace.M, vertical = BocSpace.S + 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BocSpace.M),
+        ) {
+            Icon(BocIcons.Gamepad, contentDescription = null, tint = BocColors.Accent, modifier = Modifier.size(36.dp))
+            Column(Modifier.weight(1f)) {
+                Text("$title  ·  OK troca", style = BocType.Caption, maxLines = 1)
+                AnimatedContent(
+                    targetState = value, label = title,
+                    transitionSpec = {
+                        (fadeIn(motion.tween(BocDurations.SCREEN)) + slideInHorizontally(motion.spring()) { it / 3 }) togetherWith
+                            (fadeOut(motion.tween(BocDurations.FAST)) + slideOutHorizontally(motion.tween(BocDurations.FAST)) { -it / 3 })
+                    },
+                ) { v ->
+                    Text(v, style = BocType.Label.copy(color = if (focused) BocColors.Accent else BocColors.Text), maxLines = 1)
+                }
+                Text(caption, style = BocType.Caption, maxLines = 1)
             }
         }
-        ActionChip(BocIcons.Gamepad, "Trocar combinação", onClick = actions.cycleCombo,
-            onFocused = { onFocus(0) }, modifier = Modifier.focusRequester(r0))
     }
 }
 
@@ -197,6 +216,7 @@ internal val FAKE_APPS = AppsUiState(
         AppItem("tvbro", "TV Bro", installed = true, on = false, perfilId = "auto"),
     ),
     comboNome = "View + Menu",
+    layoutNome = "Xbox (padrão)",
 )
 
 @Preview(widthDp = 960, heightDp = 540)

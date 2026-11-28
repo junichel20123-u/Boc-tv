@@ -8,7 +8,10 @@ import androidx.activity.compose.BackHandler
 import com.boctv.gamepadfix.ui.components.ConfirmCheck
 import kotlinx.coroutines.delay
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -162,7 +165,52 @@ fun TestScreen(
             )
         }
         Spacer(Modifier.height(BocSpace.S))
-        NavHint("Controle remoto: setas e OK, VOLTAR sai  ·  Controle de videogame: segure B por 2 s para sair")
+        ExitHint(state.exitHolding, state.suggestNintendo)
+    }
+}
+
+private const val EXIT_BAR_MS = 1500
+
+/**
+ * Rodapé: como sair (todos os botões do controle de videogame são testados nesta tela).
+ * Enquanto B ou View + Menu estão seguros, vira uma barra que enche em 1,5 s.
+ * Se o controle parece estar no modo Switch, sugere o layout Nintendo → Xbox.
+ */
+@Composable
+private fun ExitHint(holding: Boolean, suggestNintendo: Boolean) {
+    val motion = LocalMotion.current
+    // Mesmo tempo da Activity (TvActivity.EXIT_HOLD_MS); sem animações, a barra já aparece cheia.
+    val progress by animateFloatAsState(
+        if (holding) 1f else 0f,
+        when {
+            motion.off -> snap()
+            holding -> tween(EXIT_BAR_MS, easing = LinearEasing)
+            else -> motion.tween(BocDurations.FAST)
+        },
+        label = "sair",
+    )
+    if (holding) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BocSpace.M)) {
+            Box(
+                Modifier
+                    .width(240.dp)
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(BocColors.Surface),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(progress)
+                        .background(BocColors.Accent),
+                )
+            }
+            Text("Saindo do teste…  solte para continuar testando", style = BocType.Caption.copy(color = BocColors.Text))
+        }
+    } else if (suggestNintendo) {
+        NavHint("Modo Switch? Ligue Nintendo → Xbox em Meus apps  ·  Sair: segure B ou View + Menu")
+    } else {
+        NavHint("Para sair: segure B ou View + Menu por 1,5 s  ·  ou VOLTAR no controle remoto")
     }
 }
 

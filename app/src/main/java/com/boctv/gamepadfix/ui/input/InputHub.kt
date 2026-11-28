@@ -29,6 +29,8 @@ data class LiveInput(
     /** Botões extras já vistos (fora do layout padrão), em ordem, e os apertados agora. */
     val extrasSeen: List<String> = emptyList(),
     val extrasPressed: Set<String> = emptySet(),
+    /** Segurando B (ou View + Menu) para sair da tela de teste. */
+    val exitHolding: Boolean = false,
 )
 
 /**
@@ -49,7 +51,29 @@ object InputHub {
 
     fun isFromPad(e: InputEvent): Boolean = e.device?.let { DeviceInfo.isGamepadLike(it) } == true
 
-    fun buttonFor(keyCode: Int): PadButton? = when (keyCode) {
+    /** Layout Nintendo → Xbox (Store.layout): troca A↔B e X↔Y para as posições do Xbox. */
+    @Volatile var nintendoLayout = false
+
+    private var exitHolding = false
+    fun setExitHolding(on: Boolean) {
+        if (on == exitHolding) return
+        exitHolding = on
+        emit()
+    }
+
+    fun buttonFor(keyCode: Int): PadButton? = labelFor(keyCode)?.let { b ->
+        if (!nintendoLayout) b
+        else when (b) {
+            PadButton.A -> PadButton.B
+            PadButton.B -> if (keyCode == KeyEvent.KEYCODE_BACK) b else PadButton.A
+            PadButton.X -> PadButton.Y
+            PadButton.Y -> PadButton.X
+            else -> b
+        }
+    }
+
+    /** Botão pelo código do Android, sem trocar o layout. */
+    private fun labelFor(keyCode: Int): PadButton? = when (keyCode) {
         KeyEvent.KEYCODE_BUTTON_A -> PadButton.A
         KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> PadButton.B
         KeyEvent.KEYCODE_BUTTON_X -> PadButton.X
@@ -137,10 +161,11 @@ object InputHub {
 
     fun reset() {
         keys.clear(); hat.clear(); axes.clear(); extrasPressed.clear()
+        exitHolding = false
         emit()
     }
 
     private fun emit() {
-        _state.value = LiveInput(deviceId, keys + hat, HashMap(axes), extrasSeen.toList(), HashSet(extrasPressed))
+        _state.value = LiveInput(deviceId, keys + hat, HashMap(axes), extrasSeen.toList(), HashSet(extrasPressed), exitHolding)
     }
 }

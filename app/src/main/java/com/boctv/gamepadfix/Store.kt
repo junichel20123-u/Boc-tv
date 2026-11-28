@@ -61,6 +61,19 @@ object Store {
 
     fun painelComboNome() = COMBOS.first { it.first == painelCombo }.second
 
+    /**
+     * Layout dos botões A/B/X/Y. "xbox" (padrão) = como o Android entrega;
+     * "nintendo" = controle em modo Switch: troca A↔B e X↔Y para as posições do Xbox.
+     * Vale para o controle todo: no Testar controle e nos scripts (CONFIG.layout).
+     */
+    val LAYOUTS = listOf("xbox" to "Xbox (padrão)", "nintendo" to "Nintendo → Xbox")
+
+    var layout: String
+        get() = prefs.getString("layout", "xbox")?.takeIf { l -> LAYOUTS.any { it.first == l } } ?: "xbox"
+        set(v) = prefs.edit().putString("layout", v).apply()
+
+    fun layoutNome() = LAYOUTS.first { it.first == layout }.second
+
     /** Nome do botão que cada pá traseira envia (identificado no Testar controle), ou null. */
     var paddleLeft: String?
         get() = prefs.getString("pa.esquerda", null)

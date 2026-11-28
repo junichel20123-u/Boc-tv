@@ -19,9 +19,14 @@ Na TV, permita "Fontes desconhecidas" para o navegador ou o Downloader. A instal
 2. Meus apps → **Instalar**: no celular, abra `http://IP-DA-TV:8080/script` e cole o script em Better xCloud → Configurações → Custom userscript.
 3. No jogo, segure **View + Menu por 1,5 s** para abrir o mini launcher.
 
-### Novidades da 0.10.0
-- **Instala sem bloqueio do Play Protect.** A versão 0.9.1 era barrada ("O app foi bloqueado para proteger seu dispositivo") porque o mini launcher usava um serviço de Acessibilidade. Agora o mini launcher é desenhado pelo próprio script dentro do jogo, e o app só pede acesso à internet.
-- Se você já colou o script antes, **cole de novo** (Meus apps → Instalar) para ter o mini launcher novo.
+### Novidades da 0.11.0
+- **Layout Nintendo → Xbox:** se o controle estiver no modo Switch (A↔B e X↔Y trocados), ligue em Meus apps → **Layout dos botões** ou no mini launcher. O padrão é **Xbox**.
+- **Mini launcher mais confiável:** o script agora lê o controle por conta própria, então o painel abre mesmo antes de o jogo ler o controle. Ao carregar, aparece o aviso **"Boc-tv 0.7 ativo"**: se ele não aparecer, o script não carregou.
+- **A correção continua valendo quando o Better xCloud troca a leitura do controle** (modo mouse e teclado).
+- **Diagnóstico no painel:** mostra o controle que chegou à página e se o jogo está lendo pela correção.
+- **Automático melhorado:** gatilhos em eixos extras de 0 a 1 também são reconhecidos.
+- **Testar controle:** para sair, segure **B** ou **View + Menu** por 1,5 s (com barra de progresso); o VOLTAR do controle remoto sai na hora. A tela avisa quando o controle parece estar no modo Switch.
+- **Cole o script de novo** (Meus apps → Instalar) para ter tudo isso no Better xCloud e no TV Bro.
 
 ### Avisos
 - Ainda não foi validado numa TV real. Se algo não funcionar, envie o relatório (`http://IP-DA-TV:8080`).

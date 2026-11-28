@@ -47,6 +47,12 @@ data class TestUiState(
     val paddleRight: String? = null,
     /** Identificar pás: 0 = parado, 1 = esperando a esquerda, 2 = a direita, 3 = pronto. */
     val learning: Int = 0,
+    /** Segurando B (ou View + Menu) para sair: mostra a barra de saída. */
+    val exitHolding: Boolean = false,
+    /** O controle parece estar em modo Switch (Nintendo) e o layout Nintendo → Xbox está desligado. */
+    val suggestNintendo: Boolean = false,
+    /** Layout Nintendo → Xbox ligado (A↔B e X↔Y trocados no desenho e nos scripts). */
+    val nintendoLayout: Boolean = false,
 ) {
     /** Nomes de tudo que está apertado agora (botões padrão + extras). */
     val pressedNames: Set<String> get() = pressed.map { it.label }.toSet() + extrasPressed
@@ -103,7 +109,10 @@ object TriggerReader {
     }
 
     fun build(live: LiveInput, dev: InputDevice?): TestUiState {
-        if (dev == null) return TestUiState(pressed = live.pressed, extrasSeen = live.extrasSeen, extrasPressed = live.extrasPressed)
+        if (dev == null) return TestUiState(
+            pressed = live.pressed, extrasSeen = live.extrasSeen, extrasPressed = live.extrasPressed,
+            exitHolding = live.exitHolding, nintendoLayout = InputHub.nintendoLayout,
+        )
         val l2 = trigger(dev, live.axes, PadButton.L2 in live.pressed, left = true)
         val r2 = trigger(dev, live.axes, PadButton.R2 in live.pressed, left = false)
         val (rx, ry, rs) = rightStick(dev, live.axes)
@@ -125,8 +134,15 @@ object TriggerReader {
             deviceDump = DeviceInfo.describe(dev),
             extrasSeen = live.extrasSeen,
             extrasPressed = live.extrasPressed,
+            exitHolding = live.exitHolding,
+            suggestNintendo = !InputHub.nintendoLayout && looksNintendo(dev),
+            nintendoLayout = InputHub.nintendoLayout,
         )
     }
+
+    /** Controle no modo Switch: fabricante Nintendo (057e) ou nome de controle da Nintendo. */
+    fun looksNintendo(dev: InputDevice) =
+        dev.vendorId == 0x057e || Regex("Nintendo|Pro Controller|Joy-?Con", RegexOption.IGNORE_CASE).containsMatchIn(dev.name)
 }
 
 class TestViewModel(app: Application) : AndroidViewModel(app), InputManager.InputDeviceListener {

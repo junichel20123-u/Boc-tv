@@ -2,10 +2,13 @@ package com.boctv.gamepadfix.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.boctv.gamepadfix.ui.input.InputHub
+import com.boctv.gamepadfix.ui.input.PadButton
 import com.boctv.gamepadfix.ui.test.TestViewModel
 import com.boctv.gamepadfix.ui.wizard.WizardActions
 import com.boctv.gamepadfix.ui.wizard.WizardViewModel
@@ -39,6 +42,7 @@ class TvActivity : ComponentActivity() {
     companion object {
         /** Abrir direto numa tela (ex.: pelo mini launcher): nome de [Dest]. */
         const val EXTRA_DEST = "dest"
+        const val EXIT_HOLD_MS = 1500L
     }
 
     private val homeVm: HomeViewModel by viewModels()
@@ -46,7 +50,8 @@ class TvActivity : ComponentActivity() {
     private val wizardVm: WizardViewModel by viewModels()
     private val appsVm: AppsViewModel by viewModels()
     private val profilesVm: ProfilesViewModel by viewModels()
-    private var holdDown = -1L
+    private val exitHandler = Handler(Looper.getMainLooper())
+    private val exitNow = Runnable { leaveCapture() }
     private val nav = NavState()
     private lateinit var prefs: UiPrefs
     private var motion by mutableStateOf(Motion())
@@ -86,6 +91,10 @@ class TvActivity : ComponentActivity() {
             },
             install = { startActivity(FixActivity.intent(this, it)) },
             cycleCombo = appsVm::cycleCombo,
+            cycleLayout = {
+                appsVm.cycleLayout()
+                InputHub.nintendoLayout = Store.layout == "nintendo"
+            },
         )
         val refreshAll = {
             homeVm.refresh()
@@ -136,6 +145,8 @@ class TvActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        InputHub.nintendoLayout = Store.layout == "nintendo"
+
         homeVm.refresh()
         wizardVm.refreshDevice()
         appsVm.refresh()
@@ -147,30 +158,54 @@ class TvActivity : ComponentActivity() {
     private val capturing get() = nav.current == Dest.Test || (nav.current == Dest.Wizard && wizardVm.capturing.value)
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // VOLTAR do controle remoto (aparelho sem eixos de joystick) sempre sai, na hora.
+        if (capturing && event.keyCode == KeyEvent.KEYCODE_BACK && !hasJoystick(event)) {
+            cancelExit()
+            return super.dispatchKeyEvent(event)
+        }
         InputHub.onKey(event)
         if (capturing && InputHub.isFromPad(event)) {
             when (event.keyCode) {
                 // volume continua funcionando
                 KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE ->
                     return super.dispatchKeyEvent(event)
-                // segurar B (ou VOLTAR do controle) por 2 s sai da tela de teste
-                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> holdToExit(event)
             }
+            trackExit()
             return true
         }
         return super.dispatchKeyEvent(event)
     }
 
-    private fun holdToExit(e: KeyEvent) {
-        when {
-            e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 -> holdDown = e.downTime
-            holdDown > 0 && e.eventTime - holdDown >= 2000 -> {
-                holdDown = -1
-                InputHub.reset()
-                nav.back()
-            }
-            e.action == KeyEvent.ACTION_UP -> holdDown = -1
-        }
+    private fun hasJoystick(e: KeyEvent) = e.device?.let { (it.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK } == true
+
+    /**
+     * Segurar B (no layout escolhido; VOLTAR do controle conta como B) ou View + Menu por 1,5 s
+     * sai da tela de teste. Usa um cronômetro, então funciona mesmo se o controle não repetir a tecla.
+     */
+    private fun trackExit() {
+        val p = InputHub.state.value.pressed
+        val want = PadButton.B in p || (PadButton.VIEW in p && PadButton.MENU in p)
+        if (want && !InputHub.state.value.exitHolding) {
+            InputHub.setExitHolding(true)
+            exitHandler.postDelayed(exitNow, EXIT_HOLD_MS)
+        } else if (!want) cancelExit()
+    }
+
+    private fun cancelExit() {
+        exitHandler.removeCallbacks(exitNow)
+        InputHub.setExitHolding(false)
+    }
+
+    private fun leaveCapture() {
+        if (!capturing) return cancelExit()
+        InputHub.reset()
+        testVm.cancelLearning()
+        nav.back()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        cancelExit()
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {

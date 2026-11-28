@@ -1,11 +1,12 @@
 /* Boc-tv — correção de L2/R2 (gatilhos) para o Better xCloud / navegadores Chromium.
  * Intercepta navigator.getGamepads() e devolve um gamepad "standard" corrigido pelo perfil.
  * Mini launcher na página: segure a combinação (padrão View + Menu) por 1,5 s.
+ * Layout: "xbox" (padrão) ou "nintendo" (controle em modo Switch: troca A↔B e X↔Y para as posições do Xbox).
  */
 (function () {
   'use strict';
   var CONFIG = /*BOCTV_CONFIG*/{"perfil":"auto","calib":null}/*FIM*/;
-  var VERSION = '0.6';
+  var VERSION = '0.7';
   var G = typeof window !== 'undefined' ? window : globalThis;
   if (G.__bocTvRemap) return;
   var NavProto = G.Navigator && G.Navigator.prototype;
@@ -29,7 +30,11 @@
     PERFIS.splice(PERFIS.indexOf('calibrado'), 0, m.id);
     NOMES[m.id] = m.nome || m.id;
   });
-  var STORE_KEY = 'boctv.perfil';
+  var STORE_KEY = 'boctv.perfil', LAYOUT_KEY = 'boctv.layout';
+  var LAYOUTS = { 'xbox': 'Xbox (padrão)', 'nintendo': 'Nintendo → Xbox' };
+  var BASE_LAYOUT = LAYOUTS[CONFIG.layout] ? CONFIG.layout : 'xbox';
+  // Nintendo → Xbox: o botão de baixo vira A, o da direita B, o da esquerda X e o de cima Y.
+  var SWAP = { 0: 1, 1: 0, 2: 3, 3: 2 };
   var DEAD = 0.03, PRESS = 0.1, HOLD_MS = 1500;
 
   function now() { return (G.performance && G.performance.now) ? G.performance.now() : Date.now(); }
@@ -45,9 +50,23 @@
   function savePerfil(p) {
     try { G.localStorage.setItem(STORE_KEY, JSON.stringify({ p: p, base: CONFIG.perfil })); } catch (e) { /* ignora */ }
   }
+  function loadLayout() {
+    try {
+      var s = JSON.parse(G.localStorage.getItem(LAYOUT_KEY) || 'null');
+      if (s && s.base === BASE_LAYOUT && LAYOUTS[s.l]) return s.l;
+    } catch (e) { /* sem localStorage */ }
+    return BASE_LAYOUT;
+  }
+  function saveLayout(l) {
+    try { G.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ l: l, base: BASE_LAYOUT })); } catch (e) { /* ignora */ }
+  }
 
   var st = {
     perfil: loadPerfil(),
+    layout: loadLayout(),
+    lastUse: -1,      // última vez que o jogo leu o controle pela correção
+    lastPad: null,    // último controle visto (diagnóstico do painel)
+    toastMsg: '',
     first: {},        // primeiro valor visto de cada eixo, por gamepad (repouso)
     minSeen: {},      // menor valor visto de cada eixo, por gamepad
     holdSince: null,
@@ -59,6 +78,8 @@
   function keyOf(g) { return g.index + '|' + g.id; }
   // value tem prioridade: gatilhos analógicos ficam pressed=true já em ~0,1.
   function bval(b) { if (!b) return 0; var v = +b.value || 0; return v > 0 ? v : (b.pressed ? 1 : 0); }
+  /** Índice bruto do botão que ocupa a posição Xbox `i` no layout atual. */
+  function raw(i) { return st.layout === 'nintendo' && SWAP[i] !== undefined ? SWAP[i] : i; }
 
   function track(g) {
     var k = keyOf(g);
@@ -96,6 +117,9 @@
       case 'auto': {
         if (g.axes.length >= 6 && f[4] < -0.9 && f[5] < -0.9) return spec('z-rz-menos1', g, k);
         if (g.axes.length >= 6 && f[2] < -0.9 && f[3] < -0.9) return spec('rx-ry-gatilho', g, k);
+        // Eixos extras (Z/RZ, BRAKE/GAS soltos…): viram gatilho com o repouso detectado (−1 ou 0).
+        // O botão digital continua valendo junto (o maior dos dois).
+        if (g.axes.length >= 6) return { l2: { t: 'eixo', i: 4, r: 'auto' }, r2: { t: 'eixo', i: 5, r: 'auto' } };
         return {};
       }
       default: {
@@ -137,7 +161,7 @@
     }
     var n = Math.max(17, g.buttons.length), buttons = [];
     for (var i = 0; i < n; i++) {
-      var b = g.buttons[i];
+      var b = g.buttons[raw(i)];
       buttons.push(b ? { pressed: !!b.pressed, touched: !!(b.touched || b.pressed), value: +b.value || 0 } : btn(0));
     }
     var l2 = source(sp.l2, g, k, 6), r2 = source(sp.r2, g, k, 7);
@@ -173,14 +197,23 @@
     'lb-rb': { b: [4, 5], nome: 'LB + RB' }
   };
   var COMBO = COMBOS[CONFIG.combo] || COMBOS['view-menu'];
-  var ITEMS = 3; // 0 = correção, 1 = perfil, 2 = fechar
+  var ITEMS = 4; // 0 = correção, 1 = perfil, 2 = layout, 3 = fechar
+
+  function setLayout(l) {
+    if (!LAYOUTS[l]) return;
+    st.layout = l;
+    saveLayout(l);
+    st.relatch = true; // os botões mudam de índice: o que está apertado não conta como novo
+    st.toastMsg = ''; st.toastUntil = now() + 2500;
+    try { draw(true); } catch (e) { /* ignora */ }
+  }
 
   function setPerfil(p) {
     if (PERFIS.indexOf(p) < 0) return;
     if (p !== 'desligado') st.lastOn = p;
     st.perfil = p;
     savePerfil(p);
-    st.toastUntil = now() + 2500;
+    st.toastMsg = ''; st.toastUntil = now() + 2500;
     try { draw(true); } catch (e) { /* ignora */ }
   }
   function toggle() {
@@ -205,13 +238,16 @@
 
   function handleMenu(list) {
     var t = now(), comboNow = false, anyPressed = false;
+    var relatch = st.relatch; st.relatch = false;
     for (var j = 0; j < list.length; j++) {
       var g = list[j];
       if (!g) continue;
-      var p = function (i) { return bval(g.buttons[i]) > 0.5; };
+      var p = function (i) { return bval(g.buttons[raw(i)]) > 0.5; };
       if (COMBO.b.every(p)) comboNow = true;
       for (var b = 0; b < g.buttons.length; b++) if (p(b)) anyPressed = true;
-      if (st.menu) {
+      if (st.menu && relatch) {
+        for (var r = 0; r < g.buttons.length; r++) st.prevBtn[j + ':' + r] = p(r);
+      } else if (st.menu) {
         var up = edge(j, 12, p(12)), down = edge(j, 13, p(13));
         var prev = edge(j, 4, p(4)) | edge(j, 14, p(14));
         var next = edge(j, 5, p(5)) | edge(j, 15, p(15));
@@ -223,6 +259,7 @@
         if (ok) {
           if (st.sel === 0) toggle();
           else if (st.sel === 1) step(1);
+          else if (st.sel === 2) setLayout(st.layout === 'xbox' ? 'nintendo' : 'xbox');
           else closeMenu();
         } else if (cancel) closeMenu();
       }
@@ -243,13 +280,13 @@
     // Marca os botões já pressionados para não disparar ao abrir.
     try {
       var l = nativeGet.call(G.navigator);
-      for (var j = 0; j < l.length; j++) if (l[j]) for (var b = 0; b < l[j].buttons.length; b++) st.prevBtn[j + ':' + b] = bval(l[j].buttons[b]) > 0.5;
+      for (var j = 0; j < l.length; j++) if (l[j]) for (var b = 0; b < l[j].buttons.length; b++) st.prevBtn[j + ':' + b] = bval(l[j].buttons[raw(b)]) > 0.5;
     } catch (e) { /* ignora */ }
     try { draw(true); } catch (e) { /* ignora */ }
   }
   function closeMenu() {
     st.menu = false;
-    st.toastUntil = now() + 2500;
+    st.toastMsg = ''; st.toastUntil = now() + 2500;
     try { draw(true); } catch (e) { /* ignora */ }
   }
 
@@ -266,7 +303,8 @@
     '.boctv-p .i{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;margin:8px 0;' +
     'border-radius:16px;background:#181d25;border:2px solid #3a4452;transition:transform .18s cubic-bezier(.2,0,0,1),border-color .18s,box-shadow .18s}' +
     '.boctv-p .i.f{border-color:#4cd964;background:#232a35;transform:scale(1.04);box-shadow:0 0 0 6px rgba(76,217,100,.18)}' +
-    '.boctv-p .t{font-size:20px;font-weight:600}.boctv-p .s{color:#b4bec9;font-size:18px}' +
+    '.boctv-p .t{font-size:20px;font-weight:600;white-space:nowrap}.boctv-p .s{color:#b4bec9;font-size:18px;white-space:nowrap}' +
+    '.boctv-p .i>div:first-child{flex:none}.boctv-p .p-n,.boctv-p .l-n{text-align:right}' +
     '.boctv-p .sw{position:relative;width:60px;height:34px;border-radius:17px;background:#3a4452;transition:background .2s;flex:none}' +
     '.boctv-p .sw i{position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#fff;' +
     'transition:transform .25s cubic-bezier(.34,1.56,.64,1)}' +
@@ -276,6 +314,8 @@
     '.boctv-p .bar{flex:1;height:12px;border-radius:6px;background:#181d25;overflow:hidden;margin-top:6px}' +
     '.boctv-p .bar b{display:block;height:12px;background:#4cd964;transition:width .12s}' +
     '.boctv-p .hint{color:#b4bec9;font-size:18px;margin-top:10px}' +
+    '.boctv-p .dg{color:#b4bec9;font-size:16px;margin-top:10px;line-height:1.3;word-break:break-word}' +
+    '.boctv-p .dg .w{color:#ffcc66}.boctv-p .dg .ok{color:#4cd964}' +
     '.boctv-p.mini{width:auto;padding:10px 18px}.boctv-p.mini .m{display:none}' +
     '@media (prefers-reduced-motion: reduce){.boctv-p,.boctv-p *{transition:none!important}}';
 
@@ -293,8 +333,11 @@
       '<div class="st c-st"></div><div class="sw"><i></i></div></div>' +
       '<div class="i" data-i="1"><div><div class="t">Perfil</div><div class="s">A troca</div></div>' +
       '<div class="st p-n" style="min-width:0"></div></div>' +
-      '<div class="i" data-i="2"><div class="t">Fechar</div><div class="s">B também fecha</div></div>' +
+      '<div class="i" data-i="2"><div><div class="t">Layout dos botões</div><div class="s">A troca</div></div>' +
+      '<div class="st l-n" style="min-width:0"></div></div>' +
+      '<div class="i" data-i="3"><div class="t">Fechar</div><div class="s">B também fecha</div></div>' +
       '<div class="hint">↑↓ escolhe · A confirma</div>' +
+      '<div class="dg"></div>' +
       '</div>' +
       '<div class="mini-l"></div>' +
       '<div class="bars"><div style="flex:1">L2 <span class="l2v"></span><div class="bar"><b class="l2"></b></div></div>' +
@@ -302,7 +345,7 @@
     document.body.appendChild(p);
     var q = function (sel) { return p.querySelector(sel); };
     ui = {
-      p: p, app: q('.app'), cs: q('.c-s'), cst: q('.c-st'), sw: q('.sw'), pn: q('.p-n'), mini: q('.mini-l'),
+      p: p, app: q('.app'), cs: q('.c-s'), cst: q('.c-st'), sw: q('.sw'), pn: q('.p-n'), mini: q('.mini-l'), ln: q('.l-n'), dg: q('.dg'),
       items: p.querySelectorAll('.i'), l2: q('.l2'), r2: q('.r2'), l2v: q('.l2v'), r2v: q('.r2v')
     };
     ui.app.textContent = CONFIG.app || '';
@@ -327,7 +370,10 @@
     ui.cst.classList.toggle('on', on);
     ui.sw.classList.toggle('on', on);
     ui.pn.textContent = perfilNome;
-    ui.mini.textContent = on ? 'Perfil: ' + perfilNome : 'Correção desligada';
+    ui.ln.textContent = LAYOUTS[st.layout];
+    ui.mini.textContent = st.toastMsg && t < st.toastUntil ? st.toastMsg
+      : (on ? 'Perfil: ' + perfilNome + (st.layout === 'nintendo' ? ' · Nintendo → Xbox' : '') : 'Correção desligada');
+    if (st.menu) diag(t);
     ui.mini.style.display = st.menu ? 'none' : 'block';
     for (var i = 0; i < ui.items.length; i++) ui.items[i].classList.toggle('f', st.menu && i === st.sel);
     ui.l2.style.width = Math.round(st.lastL2 * 100) + '%';
@@ -336,27 +382,100 @@
     ui.r2v.textContent = Math.round(st.lastR2 * 100) + '%';
   }
 
+  /** Linha de diagnóstico do painel: qual controle chegou e se o jogo está lendo pela correção. */
+  function diag(t) {
+    var g = st.lastPad, html;
+    var esc = function (x) { return String(x).replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+    if (!g) html = '<span class="w">Nenhum controle chegou à página ainda. Aperte um botão.</span>';
+    else {
+      var id = String(g.id || '').slice(0, 48);
+      html = esc(id) + '<br>' + (g.mapping ? 'mapping ' + esc(g.mapping) : 'sem mapeamento') + ' · ' +
+        g.axes.length + ' eixos · ' + g.buttons.length + ' botões<br>' +
+        (st.perfil === 'desligado' ? 'Correção desligada.'
+          : (st.lastUse >= 0 && t - st.lastUse < 3000 ? '<span class="ok">O jogo está lendo o controle pela correção.</span>'
+            : '<span class="w">O jogo ainda não leu o controle pela correção. Feche o painel e jogue; se não mudar, cole o script de novo.</span>'));
+    }
+    if (ui.dg.innerHTML !== html) ui.dg.innerHTML = html;
+  }
+
   // ---------- patch ----------
 
-  function patched() {
-    var list = nativeGet.apply(this, arguments);
+  /** Corrige a lista que o navegador (ou quem estiver por baixo) devolveu. */
+  function process(list) {
     if (!list) return list;
+    for (var a = 0; a < list.length; a++) if (list[a] && list[a].bocTv) return list; // já corrigida
+    st.lastUse = now();
     handleMenu(list);
     var out = [], any = false;
     for (var i = 0; i < list.length; i++) {
       var g = list[i];
       if (!g) { out.push(null); continue; }
+      // Controle virtual do Better xCloud (mouse e teclado): já é padrão, passa direto.
+      if (/Better xCloud Virtual/.test(g.id)) { out.push(g); continue; }
       any = true;
+      st.lastPad = g;
       if (st.menu || st.suppress) { fix(g); out.push(neutral(g)); }
       else if (st.perfil === 'desligado') out.push(g);
       else out.push(fix(g));
     }
-    if (any && !st.shownToast) { st.shownToast = true; st.toastUntil = now() + 4000; }
+    if (any && !st.shownToast) {
+      st.shownToast = true;
+      if (now() >= st.toastUntil) { st.toastMsg = ''; st.toastUntil = now() + 4000; } // não corta o aviso de carregado
+    }
     try { draw(); } catch (e) { /* nunca quebrar o jogo por causa do overlay */ }
     return out;
   }
 
+  function patched() { return process(nativeGet.apply(this, arguments)); }
+
+  // O Better xCloud (modo mouse e teclado) troca navigator.getGamepads direto na instância.
+  // Um getter/setter na instância embrulha qualquer função que for colocada ali,
+  // para a correção continuar valendo por cima dela.
+  var inner = null;
+  function wrapped() { return process(inner.apply(G.navigator, arguments)); }
+  function hookInstance(nav) {
+    try {
+      var own = Object.getOwnPropertyDescriptor(nav, 'getGamepads');
+      if (own && !own.configurable) return false;
+      if (own && typeof own.value === 'function' && own.value !== patched) inner = own.value;
+      Object.defineProperty(nav, 'getGamepads', {
+        configurable: true, enumerable: true,
+        get: function () { return inner ? wrapped : patched; },
+        set: function (f) { inner = (typeof f === 'function' && f !== patched && f !== wrapped) ? f : null; }
+      });
+      return true;
+    } catch (e) { return false; }
+  }
+
   NavProto.getGamepads = patched;
+  if (G.navigator) hookInstance(G.navigator);
+
+  // Leitura própria (20 vezes por segundo) para o painel abrir mesmo que o jogo
+  // ainda não esteja lendo o controle, e para mostrar o diagnóstico.
+  function tick() {
+    try {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      var list = nativeGet.call(G.navigator);
+      if (list) {
+        handleMenu(list);
+        for (var i = 0; i < list.length; i++) if (list[i] && !/Better xCloud Virtual/.test(list[i].id)) st.lastPad = list[i];
+      }
+      draw();
+    } catch (e) { /* ignora */ }
+  }
+  if (typeof G.setInterval === 'function') G.setInterval(tick, 50);
+
+  // Aviso de que o script carregou (some sozinho).
+  function hello() {
+    st.toastMsg = 'Boc-tv ' + VERSION + ' ativo · segure ' + COMBO.nome + ' para abrir';
+    st.toastUntil = now() + 6000;
+    try { draw(true); } catch (e) { /* ignora */ }
+  }
+  if (typeof document !== 'undefined') {
+    if (document.body) hello();
+    else if (typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', hello);
+  }
+
   G.__bocTvRemap = {
     version: VERSION,
     perfis: PERFIS.slice(),
@@ -364,8 +483,11 @@
     getPerfil: function () { return st.perfil; },
     setPerfil: function (p) { setPerfil(p); },
     toggle: toggle,
+    getLayout: function () { return st.layout; },
+    setLayout: function (l) { setLayout(l); },
     nativeGetGamepads: nativeGet,
     isMenuOpen: function () { return st.menu; },
+    closeMenu: function () { if (st.menu) closeMenu(); },
     menuItem: function () { return st.sel; },
     combo: COMBO.nome
   };

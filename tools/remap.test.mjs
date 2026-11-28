@@ -126,7 +126,7 @@ test('patch fica no protótipo e encadeia com reatribuição na instância (Bett
   assert.ok(e.ctx.__bocTvRemap);
 });
 
-test('mini launcher na página: View+Menu 1,5 s abre; RB troca perfil; ↓↓ + A fecha; jogo recebe neutro', () => {
+test('mini launcher na página: View+Menu 1,5 s abre; RB troca perfil; ↓↓↓ + A fecha; jogo recebe neutro', () => {
   const ax = [0.5, 0, 0, 0, -1, -1];
   let p = pad({ axes: ax, pressed: [8, 9] });
   const e = env({ perfil: 'auto' }, () => [p]);
@@ -145,8 +145,10 @@ test('mini launcher na página: View+Menu 1,5 s abre; RB troca perfil; ↓↓ + 
   p = pad({ axes: ax }); e.get();
   p = pad({ axes: ax, pressed: [13] }); e.get();         // ↓ Perfil
   p = pad({ axes: ax }); e.get();
+  p = pad({ axes: ax, pressed: [13] }); e.get();         // ↓ Layout
+  p = pad({ axes: ax }); e.get();
   p = pad({ axes: ax, pressed: [13] }); e.get();         // ↓ Fechar
-  assert.equal(api.menuItem(), 2);
+  assert.equal(api.menuItem(), 3);
   p = pad({ axes: ax }); e.get();
   p = pad({ axes: ax, pressed: [0] }); g = e.get()[0];   // A em Fechar
   assert.equal(api.isMenuOpen(), false);
@@ -226,4 +228,87 @@ test('perfil do usuário entra antes de "calibrado" na lista do menu', () => {
   const meus = [{ id: 'meu-2', nome: 'X', l2: { tipo: 'botao', indice: 6 }, r2: { tipo: 'botao', indice: 7 } }];
   const p = env({ perfil: 'auto', meus }, () => []).ctx.__bocTvRemap.perfis;
   assert.equal(p.indexOf('meu-2') + 1, p.indexOf('calibrado'));
+});
+
+test('layout Nintendo → Xbox: troca A↔B e X↔Y; Xbox (padrão) não troca', () => {
+  const raw = pad({ pressed: [0, 2] });                  // modo Switch: botões A e X do Android
+  const x = env({ perfil: 'auto' }, () => [raw]).get()[0];
+  assert.deepEqual([0, 1, 2, 3].map((i) => x.buttons[i].pressed), [true, false, true, false]);
+  const e = env({ perfil: 'auto', layout: 'nintendo' }, () => [raw]);
+  const n = e.get()[0];
+  assert.deepEqual([0, 1, 2, 3].map((i) => n.buttons[i].pressed), [false, true, false, true]);
+  assert.equal(e.ctx.__bocTvRemap.getLayout(), 'nintendo');
+});
+
+test('mini launcher: item Layout alterna Xbox ↔ Nintendo → Xbox e guarda a escolha', () => {
+  let p = pad({ pressed: [8, 9] });
+  const e = env({ perfil: 'auto' }, () => [p]);
+  e.get(); e.advance(1600); e.get();
+  const api = e.ctx.__bocTvRemap;
+  for (let k = 0; k < 2; k++) { p = pad(); e.get(); p = pad({ pressed: [13] }); e.get(); }
+  assert.equal(api.menuItem(), 2);
+  p = pad(); e.get();
+  p = pad({ pressed: [0] }); e.get();                    // A em Layout
+  assert.equal(api.getLayout(), 'nintendo');
+  p = pad({ pressed: [0] }); e.get();                    // A continua apertado (agora é o B): não fecha
+  assert.equal(api.isMenuOpen(), true);
+  p = pad(); e.get();
+  p = pad({ pressed: [0] }); e.get();                    // o A bruto agora é o B do Xbox: fecha
+  assert.equal(api.isMenuOpen(), false);
+  assert.equal(JSON.parse(e.storage['boctv.layout']).l, 'nintendo');
+});
+
+test('Better xCloud MKB: função própria na instância continua corrigida, controle virtual passa direto', () => {
+  const e = env({ perfil: 'z-rz-menos1' }, () => [pad({ axes: [0, 0, 0, 0, 1, -1] })]);
+  const nav = e.ctx.navigator;
+  const nativeBound = nav.getGamepads.bind(nav);          // como o construtor do MkbHandler
+  const virtual = { id: 'Better xCloud Virtual Controller', index: 1, mapping: 'standard', axes: [0, 0, 0, 0], buttons: [] };
+  nav.getGamepads = () => { const l = nativeBound(); l[1] = virtual; return l; }; // start()
+  let l = nav.getGamepads();
+  assert.equal(l[0].buttons[6].value, 1, 'gatilho corrigido com o MKB ligado');
+  assert.equal(l[1], virtual);
+  nav.getGamepads = nativeBound;                          // stop()
+  l = nav.getGamepads();
+  assert.equal(l[0].buttons[6].value, 1);
+  assert.equal(l.length, 1);
+});
+
+test('Better xCloud: função colocada na instância antes do script também é embrulhada', () => {
+  let t = 0;
+  class Navigator {}
+  const rawPads = () => [pad({ axes: [0, 0, 0, 0, 1, -1] })];
+  Navigator.prototype.getGamepads = rawPads;
+  const ctx = { Navigator, performance: { now: () => t }, localStorage: { getItem: () => null, setItem() {} } };
+  ctx.navigator = new Navigator();
+  ctx.navigator.getGamepads = () => rawPads();
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(withConfig({ perfil: 'z-rz-menos1' }), ctx);
+  assert.equal(ctx.navigator.getGamepads()[0].buttons[6].value, 1);
+});
+
+test('auto: eixos extras de 0 a 1 em axes[4]/[5] viram gatilho', () => {
+  let axes = [0, 0, 0, 0, 0, 0];
+  const e = env({ perfil: 'auto' }, () => [pad({ axes })]);
+  e.get();
+  axes = [0, 0, 0, 0, 0.6, 1];
+  const g = e.get()[0];
+  assert.equal(g.buttons[6].value, 0.6);
+  assert.equal(g.buttons[7].value, 1);
+});
+
+test('mini launcher: abre pela leitura própria mesmo sem o jogo chamar getGamepads', () => {
+  let t = 0, timer = null;
+  class Navigator {}
+  let p = pad({ pressed: [8, 9] });
+  Navigator.prototype.getGamepads = () => [p];
+  const ctx = { Navigator, performance: { now: () => t }, localStorage: { getItem: () => null, setItem() {} },
+    setInterval: (fn) => { timer = fn; return 1; } };
+  ctx.navigator = new Navigator();
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(withConfig({ perfil: 'auto' }), ctx);
+  assert.equal(typeof timer, 'function');
+  timer(); t += 1600; timer();
+  assert.equal(ctx.__bocTvRemap.isMenuOpen(), true);
 });

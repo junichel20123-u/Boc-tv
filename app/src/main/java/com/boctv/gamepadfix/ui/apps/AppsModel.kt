@@ -30,6 +30,8 @@ data class AppsUiState(
     val apps: List<AppItem> = emptyList(),
     /** Combinação que abre o mini launcher dentro do jogo (ex.: "View + Menu"). */
     val comboNome: String = "View + Menu",
+    /** Layout dos botões A/B/X/Y (ex.: "Xbox (padrão)" ou "Nintendo → Xbox"). */
+    val layoutNome: String = "Xbox (padrão)",
 )
 
 /** Meus apps: só Better xCloud e TV Bro (a correção roda dentro deles, por script). */
@@ -57,6 +59,7 @@ class AppsViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun read(): AppsUiState = AppsUiState(
         apps = listOf(item(Store.XCLOUD, "Better xCloud"), item(Store.TVBRO, "TV Bro")),
         comboNome = Store.painelComboNome(),
+        layoutNome = Store.layoutNome(),
     )
 
     fun refresh() {
@@ -80,6 +83,13 @@ class AppsViewModel(private val app: Application) : AndroidViewModel(app) {
     fun cycleCombo() {
         val ids = Store.COMBOS.map { it.first }
         Store.painelCombo = ids[(ids.indexOf(Store.painelCombo) + 1).mod(ids.size)]
+        refresh()
+    }
+
+    /** Xbox (padrão) ↔ Nintendo → Xbox. Vale no Testar controle na hora e nos scripts ao colar de novo. */
+    fun cycleLayout() {
+        val ids = Store.LAYOUTS.map { it.first }
+        Store.layout = ids[(ids.indexOf(Store.layout) + 1).mod(ids.size)]
         refresh()
     }
 }

@@ -55,9 +55,9 @@ Tudo funciona só com o controle remoto ou com o controle de videogame:
 | Tela | O que faz |
 |---|---|
 | **Início** | Faixa de status: controle detectado, correção e perfil em uso. Avisa quando o controle também aparece como mouse. |
-| **Testar controle** | Controle desenhado ao vivo, **de frente e de trás**. Os botões acendem, as barras de L2/R2 enchem e os analógicos se mexem. A vista vira para a traseira quando você aperta uma pá ou um botão extra, ou pelo botão "Ver trás". **Identificar pás** aprende qual botão cada pá (L4/R4) envia. **Detalhes** mostra IDs, eixos e de onde vem cada gatilho. Nesta tela os botões do controle de videogame não movem o foco; para sair por ele, segure **B por 2 s**. |
+| **Testar controle** | Controle desenhado ao vivo, **de frente e de trás**. Os botões acendem, as barras de L2/R2 enchem e os analógicos se mexem. A vista vira para a traseira quando você aperta uma pá ou um botão extra, ou pelo botão "Ver trás". **Identificar pás** aprende qual botão cada pá (L4/R4) envia. **Detalhes** mostra IDs, eixos e de onde vem cada gatilho. Nesta tela os botões do controle de videogame não movem o foco; para sair por ele, segure **B** ou **View + Menu** por 1,5 s (uma barra mostra a saída). O VOLTAR do controle remoto sai na hora. Se o controle parecer estar no modo Switch, a tela sugere o layout Nintendo → Xbox. |
 | **Assistente de correção** | Passo a passo (solte tudo → L2 → R2 → analógico direito): detecta o eixo, explica o que encontrou, sugere o perfil e aplica no app. |
-| **Meus apps** | Better xCloud e TV Bro: correção **Corrigido/Original**, perfil de cada um e **Instalar**. Também escolhe a combinação que abre o mini launcher no jogo (View + Menu, L3 + R3 ou LB + RB). |
+| **Meus apps** | Better xCloud e TV Bro: correção **Corrigido/Original**, perfil de cada um e **Instalar**. Também escolhe a combinação que abre o mini launcher no jogo (View + Menu, L3 + R3 ou LB + RB) e o **layout dos botões**: **Xbox (padrão)** ou **Nintendo → Xbox**. |
 | **Perfis** | Perfis prontos e os seus, com **prévia ao vivo**, "Usar em", **Duplicar e editar** e Apagar. |
 | **Configurar** | **Animações reduzidas** (para TVs e boxes mais lentos), endereço do relatório e **Ferramentas avançadas** (o diagnóstico completo). |
 
@@ -72,6 +72,10 @@ O Better xCloud roda o Xbox Cloud Gaming dentro de um WebView (motor do Chrome).
 
 ### O que o script faz
 O script de correção (`app/src/main/assets/boctv-remap.js`) roda dentro do app e intercepta `navigator.getGamepads()`. Ele entrega o controle no **layout padrão do Xbox** (`mapping: "standard"`, 17 botões e 4 eixos), com L2/R2 e o analógico direito corrigidos conforme o perfil. O nome do controle não muda, então as customizações que você já fez no Better xCloud continuam valendo.
+
+A interceptação vale no protótipo `Navigator` e também na própria instância `navigator`. Quando o Better xCloud troca `navigator.getGamepads` por uma função dele (no modo mouse e teclado), o script embrulha essa função, e a correção continua valendo.
+
+**Layout dos botões:** no modo Switch, o 8BitDo troca A↔B e X↔Y. Com **Nintendo → Xbox** (em Meus apps ou no mini launcher), o script devolve o botão de baixo como A, o da direita como B, o da esquerda como X e o de cima como Y, como no Xbox. O padrão é **Xbox**, que não troca nada. Com a correção em "Original", o controle vai sem mudanças, inclusive no layout.
 
 | Perfil | Quando usar | O que faz |
 |---|---|---|
@@ -88,10 +92,14 @@ O script de correção (`app/src/main/assets/boctv-remap.js`) roda dentro do app
 **Mini launcher dentro do jogo:** segure **View + Menu por 1,5 s** (ou a combinação escolhida em Meus apps). Abre um painel no canto superior direito com:
 - **Correção** Ligada/Desligada (Corrigido/Original);
 - **Perfil** (A ou ←→, ou LB/RB, trocam);
+- **Layout dos botões**: Xbox (padrão) ou Nintendo → Xbox;
 - **Fechar**;
+- um **diagnóstico**: o nome do controle, quantos eixos e botões chegam à página e se o jogo já está lendo o controle pela correção;
 - e as barras ao vivo de L2/R2.
 
-Use ↑↓ para escolher, **A** para confirmar e **B** para fechar. O perfil fica salvo. Enquanto o painel está aberto, o jogo recebe o controle parado. Quando o controle é detectado, aparece um aviso pequeno com o perfil em uso.
+Use ↑↓ para escolher, **A** para confirmar e **B** para fechar. O perfil e o layout ficam salvos. Enquanto o painel está aberto, o jogo recebe o controle parado.
+
+Ao carregar a página, aparece por alguns segundos o aviso **"Boc-tv 0.7 ativo · segure View + Menu para abrir"**. Se esse aviso não aparecer, o script não foi carregado: cole de novo em Better xCloud → Configurações → Custom userscript e reabra o jogo. O painel lê o controle por conta própria, então abre mesmo antes de o jogo começar a ler o controle.
 
 ![Mini launcher dentro do jogo](docs/screenshots/34-painel-no-jogo.png)
 
@@ -124,10 +132,11 @@ No Brasil, o **Play Protect** bloqueia a instalação, pelo navegador ou pelo Do
 ## Limitações conhecidas
 
 - Se o Android nem entrega o gatilho (o assistente diz "O controle não enviou o gatilho"), nenhum perfil resolve. Tente o outro modo de conexão do controle.
-- O modo mouse e teclado (MKB) do Better xCloud pode passar por cima da correção.
+- O modo mouse e teclado (MKB) do Better xCloud usa um controle virtual próprio, que passa sem correção (os controles reais continuam corrigidos).
+- Se o diagnóstico do painel disser que o jogo ainda não leu o controle pela correção, o xCloud guardou a função do navegador antes de o script carregar. Cole o script de novo e reabra o jogo.
 - Botões extras não chegam ao Better xCloud nem ao TV Bro (veja acima).
 - A prévia ao vivo da tela Perfis é uma aproximação.
-- Depois de mudar perfis ou a combinação do mini launcher no app, é preciso **colar o script de novo**. Trocar o perfil pelo mini launcher, dentro do jogo, não precisa.
+- Depois de mudar perfis, a combinação do mini launcher ou o layout no app, é preciso **colar o script de novo**. Trocar o perfil pelo mini launcher, dentro do jogo, não precisa.
 
 ## Para desenvolvedores
 
@@ -144,7 +153,7 @@ O `settings.gradle.kts` usa primeiro o espelho público do Google para o Maven C
 
 ### Testes
 ```bash
-node --test tools/remap.test.mjs   # script: perfis, mini launcher no jogo, perfis do usuário
+node --test tools/remap.test.mjs   # script: perfis, layout, mini launcher no jogo, Better xCloud MKB
 node tools/e2e-remap.cjs           # ponta a ponta no Chromium headless, inclui o mini launcher (precisa do playwright)
 ./gradlew testDebugUnitTest        # Kotlin: sugestão de perfil, perfis do usuário, prévia + screenshots
 ```

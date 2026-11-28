@@ -328,6 +328,24 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun meus_apps_layout_nintendo_1080p() = shot("32-meus-apps-layout-nintendo-1080p") {
+        AppsScreen(FAKE_APPS.copy(layoutNome = "Nintendo → Xbox"), 7, {}, appsNoop)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun testar_saindo_1080p() = shot("19d-testar-saindo-1080p") {
+        TestScreen(FAKE_PRESSING.copy(pressed = setOf(PadButton.B), exitHolding = true), 0, {}, {})
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
+    fun testar_modo_switch_720p() = shot("19e-testar-modo-switch-720p") {
+        TestScreen(idle.copy(name = "Pro Controller", suggestNintendo = true, pressed = setOf(PadButton.A)), 0, {}, {})
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun testar_botoes_extras_1080p() = shot("17-testar-botoes-extras-1080p") {
         TestScreen(
             idle.copy(extrasSeen = listOf("BUTTON_C", "BUTTON_Z", "Código físico 704"), extrasPressed = setOf("BUTTON_Z"), pressed = setOf(PadButton.A)),

@@ -119,7 +119,7 @@ fun WizardScreen(state: WizardUiState, actions: WizardActions) {
         }
         NavHint(
             if (state.step in setOf(WizardStep.REST, WizardStep.L2, WizardStep.R2, WizardStep.STICK))
-                "VOLTAR no controle remoto cancela  ·  Segure B por 2 s no controle de videogame para sair"
+                "VOLTAR no controle remoto cancela  ·  No controle de videogame, segure B ou View + Menu por 1,5 s para sair"
             else "Setas para escolher  ·  OK para confirmar  ·  VOLTAR para sair",
         )
     }
