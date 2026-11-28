@@ -60,8 +60,6 @@ Tudo funciona só com o controle remoto ou com o controle de videogame:
 | **Perfis** | Perfis prontos e os seus, com **prévia ao vivo**, "Usar em", **Duplicar e editar** e Apagar. |
 | **Configurar** | **Animações reduzidas** (para TVs e boxes mais lentos), endereço do relatório e **Ferramentas avançadas** (o diagnóstico completo). |
 
-Discreta, no canto superior esquerdo de todas as telas, fica a marca **m.jr**. Ela não aparece no launcher e não cobre nenhum botão.
-
 As animações ficam entre 150 e 300 ms e seguem a velocidade de animação do sistema. O modo reduzido liga sozinho em aparelhos com pouca memória.
 
 Screenshots (720p e 1080p) e GIFs das animações estão em [`docs/screenshots/`](docs/screenshots/).
@@ -142,7 +140,6 @@ O app abre um pequeno servidor HTTP só na rede local (porta 8080), que serve ap
 - O mini launcher ainda não foi testado num Better xCloud de verdade. Ele depende de o WebView do app expor a página à acessibilidade, o que costuma ser o padrão.
 - A prévia ao vivo da tela Perfis é uma aproximação.
 - Depois de mudar perfis no app, é preciso **colar o script de novo**. Trocar o perfil pelo menu do jogo ou pelo mini launcher não precisa.
-- A marca m.jr fica bem perto da borda de cima. Numa TV que corta as bordas (overscan) ela pode ficar parcialmente escondida.
 
 ## Para desenvolvedores
 
@@ -187,8 +184,8 @@ Testes: JUnit, Robolectric 4.14.1, Roborazzi 1.32.2 e `ui-test-junit4`. minSdk 2
 | `TriggerAnalyzer.kt` / `ProfileSuggester.kt` | Análise de como L2/R2 chegam e a sugestão de perfil |
 | `MiniLauncherService.kt` | Serviço de acessibilidade do mini launcher e ponte com a página (`PageBridge`) |
 | `ReportServer.kt` / `Report.kt` | Servidor local (relatório, `/script`, `/favorito`, `/boctv-remap.user.js`) e relatório |
-| `ui/TvActivity.kt` / `ui/BocApp.kt` | Entrada do app, navegação, captura do controle por tela e a marca m.jr |
-| `ui/theme/BocTheme.kt` | **Tema único:** cores, tipografia, espaçamentos, durações, modo reduzido, marca |
+| `ui/TvActivity.kt` / `ui/BocApp.kt` | Entrada do app, navegação, captura do controle por tela |
+| `ui/theme/BocTheme.kt` | **Tema único:** cores, tipografia, espaçamentos, durações, modo reduzido |
 | `ui/components/` | Foco animado, cartões, chips, toggle com mola, check de confirmação, ícones |
 | `ui/home`, `ui/test`, `ui/wizard`, `ui/apps`, `ui/profiles`, `ui/settings` | Uma pasta por tela (estado/ViewModel + UI) |
 | `ui/launcher/` | Painel do mini launcher (Compose numa janela do serviço) |
