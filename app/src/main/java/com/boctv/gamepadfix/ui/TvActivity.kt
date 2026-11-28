@@ -11,6 +11,8 @@ import com.boctv.gamepadfix.ui.wizard.WizardActions
 import com.boctv.gamepadfix.ui.wizard.WizardViewModel
 import com.boctv.gamepadfix.ui.apps.AppsActions
 import com.boctv.gamepadfix.ui.apps.AppsViewModel
+import com.boctv.gamepadfix.ui.profiles.ProfilesActions
+import com.boctv.gamepadfix.ui.profiles.ProfilesViewModel
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -44,6 +46,7 @@ class TvActivity : ComponentActivity() {
     private val testVm: TestViewModel by viewModels()
     private val wizardVm: WizardViewModel by viewModels()
     private val appsVm: AppsViewModel by viewModels()
+    private val profilesVm: ProfilesViewModel by viewModels()
     private var holdDown = -1L
     private val nav = NavState()
     private lateinit var prefs: UiPrefs
@@ -92,6 +95,23 @@ class TvActivity : ComponentActivity() {
                 }
             },
         )
+        val refreshAll = {
+            homeVm.refresh()
+            appsVm.refresh()
+        }
+        val profilesActions = ProfilesActions(
+            select = profilesVm::select,
+            use = { profilesVm.use(it); refreshAll() },
+            duplicate = profilesVm::duplicate,
+            edit = profilesVm::edit,
+            delete = { profilesVm.delete(); refreshAll() },
+            toggleTipo = profilesVm::toggleTipo,
+            step = profilesVm::step,
+            cycleExtra = profilesVm::cycleExtra,
+            cycleDireito = profilesVm::cycleDireito,
+            save = { profilesVm.save(); refreshAll() },
+            cancel = profilesVm::cancel,
+        )
         openDest(intent)
         setContent {
             BocTheme(motion) {
@@ -99,9 +119,11 @@ class TvActivity : ComponentActivity() {
                 val test by testVm.state.collectAsStateWithLifecycle()
                 val wizard by wizardVm.state.collectAsStateWithLifecycle()
                 val apps by appsVm.state.collectAsStateWithLifecycle()
+                val profiles by profilesVm.state.collectAsStateWithLifecycle()
                 BocApp(
                     nav, home, settings, actions, test, wizard, wizardActions, onWizardLeave = wizardVm::cancel,
                     apps = apps, appsActions = appsActions, onAppsLeave = appsVm::cancelAssign,
+                    profiles = profiles, profilesActions = profilesActions,
                 )
             }
         }

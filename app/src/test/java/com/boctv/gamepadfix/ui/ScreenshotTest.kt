@@ -41,6 +41,12 @@ import com.boctv.gamepadfix.ui.launcher.MiniLauncher
 import com.boctv.gamepadfix.ui.launcher.MiniLauncherActions
 import com.boctv.gamepadfix.ui.launcher.MiniLauncherState
 import com.boctv.gamepadfix.ui.theme.BocType
+import com.boctv.gamepadfix.Fonte
+import com.boctv.gamepadfix.MeuPerfil
+import com.boctv.gamepadfix.ui.profiles.FAKE_PROFILES
+import com.boctv.gamepadfix.ui.profiles.NOOP_PROFILES
+import com.boctv.gamepadfix.ui.profiles.PreviewResult
+import com.boctv.gamepadfix.ui.profiles.ProfilesScreen
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.boctv.gamepadfix.ui.home.HomeScreen
@@ -412,5 +418,34 @@ class ScreenshotTest {
         capture(14)
         st = paddles
         capture(70)
+    }
+
+    // ---------- Perfis ----------
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun perfis_1080p() = shot("40-perfis-1080p") { ProfilesScreen(FAKE_PROFILES, 2, {}, NOOP_PROFILES) }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
+    fun perfis_meu_perfil_720p() = shot("41-perfis-meu-perfil-720p") {
+        ProfilesScreen(
+            FAKE_PROFILES.copy(selected = "meu-1", mapping = listOf("Gatilho L2 ← eixo 6 (de −1 a 1)", "Gatilho R2 ← botão 7", "Analógico direito ← eixos 4 e 5"),
+                confirmTick = 1, confirmText = "Salvo: Meu perfil 1"),
+            7, {}, NOOP_PROFILES,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun perfis_editor_1080p() = shot("42-perfis-editor-1080p") {
+        ProfilesScreen(
+            FAKE_PROFILES.copy(
+                editing = MeuPerfil("meu-2", "Meu perfil 2", Fonte("eixo", 4, -1), Fonte("botao", 7, digital = true), 4 to 5),
+                editingIsNew = true,
+                preview = PreviewResult(0.35f, 1f, 0f, 0f),
+            ),
+            2, {}, NOOP_PROFILES,
+        )
     }
 }

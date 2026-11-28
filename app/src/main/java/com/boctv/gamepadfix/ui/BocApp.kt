@@ -28,6 +28,10 @@ import com.boctv.gamepadfix.ui.wizard.WizardActions
 import com.boctv.gamepadfix.ui.apps.AppsActions
 import com.boctv.gamepadfix.ui.apps.AppsScreen
 import com.boctv.gamepadfix.ui.apps.AppsUiState
+import com.boctv.gamepadfix.ui.profiles.NOOP_PROFILES
+import com.boctv.gamepadfix.ui.profiles.ProfilesActions
+import com.boctv.gamepadfix.ui.profiles.ProfilesScreen
+import com.boctv.gamepadfix.ui.profiles.ProfilesUiState
 import com.boctv.gamepadfix.ui.wizard.WizardScreen
 import com.boctv.gamepadfix.ui.wizard.WizardUiState
 import androidx.compose.runtime.DisposableEffect
@@ -59,6 +63,8 @@ fun BocApp(
     apps: AppsUiState = AppsUiState(),
     appsActions: AppsActions = AppsActions({}, {}, {}, {}, {}),
     onAppsLeave: () -> Unit = {},
+    profiles: ProfilesUiState = ProfilesUiState(),
+    profilesActions: ProfilesActions = NOOP_PROFILES,
 ) {
     val motion = LocalMotion.current
     BackHandler(enabled = nav.canGoBack) { nav.back() }
@@ -90,6 +96,10 @@ fun BocApp(
                     Dest.Apps -> {
                         DisposableEffect(Unit) { onDispose(onAppsLeave) }
                         AppsScreen(apps, focus, setFocus, appsActions)
+                    }
+                    Dest.Profiles -> {
+                        DisposableEffect(Unit) { onDispose(profilesActions.cancel) }
+                        ProfilesScreen(profiles, focus, setFocus, profilesActions)
                     }
                     Dest.Settings -> SettingsScreen(settings, focus, setFocus, actions.setReducedMotion, actions.openAdvanced)
                     else -> PlaceholderScreen(dest, actions.legacy(dest), focus, setFocus)

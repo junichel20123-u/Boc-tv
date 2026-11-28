@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var CONFIG = /*BOCTV_CONFIG*/{"perfil":"auto","calib":null}/*FIM*/;
-  var VERSION = '0.3';
+  var VERSION = '0.5';
   var G = typeof window !== 'undefined' ? window : globalThis;
   if (G.__bocTvRemap) return;
   var NavProto = G.Navigator && G.Navigator.prototype;
@@ -23,6 +23,12 @@
     'calibrado': 'Calibrado no app Boc-tv',
     'desligado': 'Desligado (sem correção)'
   };
+  // Perfis do usuário (criados no app Boc-tv): entram antes de "calibrado"
+  var MEUS = (CONFIG.meus || []).filter(function (m) { return m && /^meu-/.test(m.id) && m.l2 && m.r2; });
+  MEUS.forEach(function (m) {
+    PERFIS.splice(PERFIS.indexOf('calibrado'), 0, m.id);
+    NOMES[m.id] = m.nome || m.id;
+  });
   var STORE_KEY = 'boctv.perfil';
   var DEAD = 0.03, PRESS = 0.1, HOLD_MS = 1500;
 
@@ -85,25 +91,30 @@
       case 'z-rz-0a1': return { l2: { t: 'eixo', i: 4, r: 0 }, r2: { t: 'eixo', i: 5, r: 0 } };
       case 'rx-ry-gatilho': return { l2: { t: 'eixo', i: 2, r: 'auto' }, r2: { t: 'eixo', i: 3, r: 'auto' }, rs: { x: 4, y: 5 } };
       case 'so-botao': return { l2: { t: 'botao', i: 6, digital: true }, r2: { t: 'botao', i: 7, digital: true } };
-      case 'calibrado': {
-        var c = CONFIG.calib;
-        if (!c) return {};
-        var conv = function (s) {
-          if (!s) return null;
-          return s.tipo === 'eixo' ? { t: 'eixo', i: s.indice, r: s.repouso === -1 ? -1 : (s.repouso === 0 ? 0 : 'auto') }
-                                   : { t: 'botao', i: s.indice };
-        };
-        var o = { l2: conv(c.l2), r2: conv(c.r2) };
-        if (c.direito && c.direito.x != null && c.direito.y != null) o.rs = { x: c.direito.x, y: c.direito.y };
-        return o;
-      }
+      case 'calibrado':
+        return CONFIG.calib ? fromConfig(CONFIG.calib) : {};
       case 'auto': {
         if (g.axes.length >= 6 && f[4] < -0.9 && f[5] < -0.9) return spec('z-rz-menos1', g, k);
         if (g.axes.length >= 6 && f[2] < -0.9 && f[3] < -0.9) return spec('rx-ry-gatilho', g, k);
         return {};
       }
-      default: return {};
+      default: {
+        for (var m = 0; m < MEUS.length; m++) if (MEUS[m].id === perfil) return fromConfig(MEUS[m]);
+        return {};
+      }
     }
+  }
+
+  /** Perfil descrito como {l2:{tipo,indice,repouso,digital}, r2, direito:{x,y}} (calibração ou perfil do usuário). */
+  function fromConfig(c) {
+    var conv = function (s) {
+      if (!s) return null;
+      return s.tipo === 'eixo' ? { t: 'eixo', i: s.indice, r: s.repouso === -1 ? -1 : (s.repouso === 0 ? 0 : 'auto') }
+                               : { t: 'botao', i: s.indice, digital: !!s.digital };
+    };
+    var o = { l2: conv(c.l2), r2: conv(c.r2) };
+    if (c.direito && c.direito.x != null && c.direito.y != null) o.rs = { x: c.direito.x, y: c.direito.y };
+    return o;
   }
 
   function source(s, g, k, fallbackBtn) {

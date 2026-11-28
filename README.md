@@ -120,12 +120,19 @@ Feita para usar só com o controle remoto ou o controle de videogame, a 3 metros
 | Assistente de correção (passo a passo, detecção, perfil sugerido, aplicar) | pronta |
 | Meus apps (Better xCloud e TV Bro: Corrigido/Original, perfil, instalar; botão do mini launcher) | pronta |
 | Mini launcher (painel por cima do app registrado, aberto por um botão do controle) | pronto (experimental) |
-| Perfis | próxima etapa; por enquanto abre as telas da versão anterior |
+| Perfis (prontos + seus, prévia ao vivo, usar no app, duplicar/editar/apagar) | pronta |
 
 Screenshots (720p e 1080p) e uma animação em [`docs/screenshots/`](docs/screenshots/). Para gerar de novo, sem emulador:
 `./gradlew testDebugUnitTest --tests '*ScreenshotTest*'` (Robolectric + Roborazzi).
 
 A versão anterior do app continua acessível em **Configurar → Ferramentas avançadas**.
+
+## Perfis
+
+- **Prontos:** Automático, Padrão, Z/RZ (−1), Z/RZ (0 a 1), RX/RY como gatilho, Só botão e Calibrado.
+- **Seus:** cópia editável de um perfil pronto. Para cada um de L2 e R2 você escolhe **eixo ou botão**, o **número** (− / +) e a **faixa** (de −1 a 1, de 0 a 1 ou automática) ou "liga/desliga". Também escolhe de quais eixos vem o **analógico direito**.
+- Os perfis seus entram no script (`CONFIG.meus`), no menu dentro do jogo (View + Menu) e no mini launcher. Por isso é preciso colar o script de novo depois de criar ou editar um perfil.
+- **Prévia ao vivo:** mostra o L2/R2 e o analógico direito que o jogo receberia com o perfil focado ou em edição. É uma aproximação: o app imita como o Chromium monta um controle desconhecido (`WebPadPreview`) e aplica o perfil como o script faz. A confirmação definitiva continua sendo o "Teste no navegador".
 
 ## Botões extras e mini launcher
 

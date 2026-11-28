@@ -28,12 +28,19 @@ object ScriptBuilder {
             "Não altera nada (para comparar)."),
     )
 
-    fun nome(id: String) = PERFIS.firstOrNull { it.id == id }?.nome ?: id
+    fun nome(id: String) = PERFIS.firstOrNull { it.id == id }?.nome ?: MeusPerfis.get(id)?.nome ?: id
+
+    /** Perfis que podem ser escolhidos num app: prontos (sem "desligado") + os do usuário. */
+    fun escolhiveis(): List<String> =
+        PERFIS.map { it.id }.filter { it != "desligado" }.let { base ->
+            val i = base.indexOf("calibrado")
+            base.take(i) + MeusPerfis.list().map { it.id } + base.drop(i)
+        }
 
     private const val HEADER = """// ==UserScript==
 // @name         Boc-tv — correção L2/R2 (Better xCloud)
 // @namespace    boctv
-// @version      0.4
+// @version      0.5
 // @description  Corrige gatilhos L2/R2 de controles não reconhecidos pelo WebView/Chromium.
 // @match        https://www.xbox.com/*
 // @match        https://play.xbox.com/*
@@ -45,6 +52,7 @@ object ScriptBuilder {
     fun config(alvo: String): String = JSONObject().apply {
         put("perfil", if (Store.correcaoLigada(alvo)) Store.perfil(alvo) else "desligado")
         put("calib", Store.calib()?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject.NULL)
+        put("meus", MeusPerfis.scriptJson())
     }.toString()
 
     fun build(ctx: Context, alvo: String, userscriptHeader: Boolean): String {

@@ -12,8 +12,8 @@ android {
         applicationId = "com.boctv.gamepadfix"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "0.8-traseira"
+        versionCode = 9
+        versionName = "0.9-perfis"
     }
 
     // Chave fixa (de teste) versionada no repo: assim cada APK novo instala
@@ -84,6 +84,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.test:core:1.6.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.32.2")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.32.2")
 }

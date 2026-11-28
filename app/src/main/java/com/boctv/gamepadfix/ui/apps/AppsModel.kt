@@ -86,7 +86,7 @@ class AppsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Próximo perfil (sem "desligado": isso é o "Original" do toggle). */
     fun nextPerfil(alvo: String) {
-        val list = ScriptBuilder.PERFIS.map { it.id }.filter { it != "desligado" }
+        val list = ScriptBuilder.escolhiveis()
         val i = list.indexOf(Store.perfil(alvo))
         Store.setPerfil(alvo, list[(i + 1).mod(list.size)])
         refresh()

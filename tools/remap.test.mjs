@@ -170,3 +170,24 @@ test('favorito: instalado depois de a página já usar getGamepads, passa a corr
   vm.runInContext(withConfig({ perfil: 'desligado' }), ctx);  // rodar o favorito de novo não duplica o patch
   assert.equal(ctx.navigator.getGamepads()[0].buttons[6].value, 1);
 });
+
+test('perfil do usuário (CONFIG.meus): eixo extra vira L2 e botão digital vira R2', () => {
+  let axes = [0, 0, 0, 0, 0, 0, -1];
+  const meus = [{ id: 'meu-1', nome: 'Meu perfil 1',
+    l2: { tipo: 'eixo', indice: 6, repouso: -1 }, r2: { tipo: 'botao', indice: 11, digital: true }, direito: { x: 4, y: 5 } }];
+  const e = env({ perfil: 'meu-1', calib: null, meus }, () => [pad({ axes, values: { 11: 0.7 } })]);
+  assert.equal(e.ctx.__bocTvRemap.getPerfil(), 'meu-1');
+  assert.ok(e.ctx.__bocTvRemap.perfis.includes('meu-1'));
+  assert.equal(e.ctx.__bocTvRemap.nomes['meu-1'], 'Meu perfil 1');
+  axes = [0, 0, 0, 0, 0.2, -0.4, 0];
+  const g = e.get()[0];
+  assert.equal(g.buttons[6].value, 0.5);
+  assert.equal(g.buttons[7].value, 1);
+  assert.deepEqual([...g.axes], [0, 0, 0.2, -0.4]);
+});
+
+test('perfil do usuário entra antes de "calibrado" na lista do menu', () => {
+  const meus = [{ id: 'meu-2', nome: 'X', l2: { tipo: 'botao', indice: 6 }, r2: { tipo: 'botao', indice: 7 } }];
+  const p = env({ perfil: 'auto', meus }, () => []).ctx.__bocTvRemap.perfis;
+  assert.equal(p.indexOf('meu-2') + 1, p.indexOf('calibrado'));
+});
